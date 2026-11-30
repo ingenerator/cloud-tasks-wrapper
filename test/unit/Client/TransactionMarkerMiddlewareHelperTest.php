@@ -42,7 +42,8 @@ final class TransactionMarkerMiddlewareHelperTest extends TestCase
         $uuid = uniqid();
         $expiry = DateTimeImmutableFactory::atUnixSeconds(1570792394);
         $result = new CreateTaskOptions(
-            TransactionMarkerMiddlewareHelper::addTransactionMarkerHeaders([], $uuid, $expiry)
+            /* @phpstan-ignore argument.type (refactor to make this a wither) */
+            ...TransactionMarkerMiddlewareHelper::addTransactionMarkerHeaders([], $uuid, $expiry)
         );
 
         $this->assertInstanceOf(CreateTaskOptions::class, $result);

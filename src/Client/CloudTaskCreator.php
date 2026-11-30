@@ -33,7 +33,7 @@ class CloudTaskCreator implements TaskCreator
     public function create(string $task_type_name, ?CreateTaskOptions $options = null): string
     {
         $task_type = $this->task_config->getConfig($task_type_name);
-        $options ??= new CreateTaskOptions([]);
+        $options ??= new CreateTaskOptions();
 
         $handler_url = $options->getCustomHandlerUrl() ?? $task_type->getHandlerUrl();
         if ($options->hasQuery()) {

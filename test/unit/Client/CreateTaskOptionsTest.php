@@ -14,22 +14,21 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * @phpstan-import-type TPartialCreateTaskOptions from CreateTaskOptions
+ */
 final class CreateTaskOptionsTest extends TestCase
 {
     public function testItIsInitialisable(): void
     {
-        $this->assertInstanceOf(CreateTaskOptions::class, new CreateTaskOptions([]));
+        $this->assertInstanceOf(CreateTaskOptions::class, new CreateTaskOptions(...[]));
     }
 
     /**
-     * @return Iterator<int, array{array<string, mixed>, string}>
+     * @return Iterator<int, array{array<string,mixed>, string}>
      */
     public static function provider_invalid_args(): Iterator
     {
-        yield [
-            ['unknown_prop' => 'anything'],
-            'unknown_prop',
-        ];
         yield [
             ['body' => ['unexpected']],
             'body',
@@ -72,33 +71,35 @@ final class CreateTaskOptionsTest extends TestCase
     }
 
     /**
-     * @param array<string, mixed> $args
+     * @param array<string,mixed> $args
      */
     #[DataProvider('provider_invalid_args')]
     public function testItThrowsOnConstructionWithInvalidArgs(array $args, string $expect_msg): void
     {
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIsOrContains($expect_msg);
-        new CreateTaskOptions($args);
+        /* @phpstan-ignore argument.type (deliberately testing invalid args) */
+        new CreateTaskOptions(...$args);
     }
 
     /**
-     * @param array<string, mixed> $opts
+     * @param TPartialCreateTaskOptions $opts
      */
     #[TestWith([['query' => ['foo' => 'bar']], true])]
     #[TestWith([['query' => null], false])]
     #[TestWith([[], false])]
     public function testItCanHaveQuery(array $opts, bool $expect): void
     {
-        $subject = new CreateTaskOptions($opts);
+        $subject = new CreateTaskOptions(...$opts);
         $this->assertSame($expect, $subject->hasQuery());
         if ($expect) {
+            assert(array_key_exists('query', $opts), 'Must specify query if expecting a query');
             $this->assertSame($opts['query'], $subject->getQuery());
         }
     }
 
     /**
-     * @param array{query?: array<string, string>, custom_handler_url: string} $opts
+     * @param TPartialCreateTaskOptions $opts
      */
     #[TestWith([['query' => ['foo' => 'bar'], 'custom_handler_url' => 'http://some.service/wherever'], true])]
     #[TestWith([['custom_handler_url' => 'http://some.service/wherever?hardcoded=query'], true])]
@@ -107,7 +108,7 @@ final class CreateTaskOptionsTest extends TestCase
     {
         $e = null;
         try {
-            $subject = new CreateTaskOptions($opts);
+            $subject = new CreateTaskOptions(...$opts);
         } catch (InvalidArgumentException $e) {
         }
 
@@ -120,7 +121,7 @@ final class CreateTaskOptionsTest extends TestCase
     }
 
     /**
-     * @return Iterator<int, array{array<string, mixed>, array<string, string>, string|null}>
+     * @return Iterator<int, array{TPartialCreateTaskOptions, array<string, string>, string|null}>
      */
     public static function provider_body_encoding(): Iterator
     {
@@ -165,7 +166,7 @@ final class CreateTaskOptionsTest extends TestCase
     }
 
     /**
-     * @param array<string, mixed> $opts
+     * @param TPartialCreateTaskOptions $opts
      * @param array<string, string> $expect_headers
      */
     #[DataProvider('provider_body_encoding')]
@@ -174,13 +175,13 @@ final class CreateTaskOptionsTest extends TestCase
         array $expect_headers,
         ?string $expect_raw_body,
     ): void {
-        $subject = new CreateTaskOptions($opts);
+        $subject = new CreateTaskOptions(...$opts);
         $this->assertSame($expect_headers, $subject->getHeaders());
         $this->assertSame($expect_raw_body, $subject->getBodyContent());
     }
 
     /**
-     * @param array<string, mixed> $opts
+     * @param TPartialCreateTaskOptions $opts
      */
     #[TestWith([[], null])]
     #[TestWith([['task_id' => 'absad237'], '/some/queue/path/tasks/absad237'])]
@@ -196,12 +197,12 @@ final class CreateTaskOptionsTest extends TestCase
             $this->assertIsString($opts['schedule_send_after']);
             $opts['schedule_send_after'] = new DateTimeImmutable($opts['schedule_send_after']);
         }
-        $subject = new CreateTaskOptions($opts);
+        $subject = new CreateTaskOptions(...$opts);
         $this->assertSame($expect, $subject->buildTaskName('/some/queue/path'));
     }
 
     /**
-     * @param array{task_id?: string, task_id_from?: string, throw_on_duplicate?: bool} $opts
+     * @param TPartialCreateTaskOptions $opts
      */
     #[TestWith([[], true])]
     #[TestWith([['task_id' => 'foo'], true])]
@@ -209,7 +210,7 @@ final class CreateTaskOptionsTest extends TestCase
     #[TestWith([['task_id' => 'foo', 'throw_on_duplicate' => false], false])]
     public function testItDefaultsToThrowOnDuplicateTaskIdButCanOverride(array $opts, bool $expect): void
     {
-        $subject = new CreateTaskOptions($opts);
+        $subject = new CreateTaskOptions(...$opts);
         $this->assertSame($expect, $subject->shouldThrowOnDuplicate());
     }
 
@@ -224,12 +225,10 @@ final class CreateTaskOptionsTest extends TestCase
         string $expect_id_from,
     ): void {
         $subject = new CreateTaskOptions(
-            [
-                '_create_time' => new DateTimeImmutable($create_at),
-                'task_id_from' => 'app-task-id',
-                'throttle_interval' => new DateInterval('PT5M'),
-                'throttle_delay_secs' => $delay_secs,
-            ]
+            _create_time: new DateTimeImmutable($create_at),
+            throttle_delay_secs: $delay_secs,
+            throttle_interval: new DateInterval('PT5M'),
+            task_id_from: 'app-task-id',
         );
 
         $this->assertEquals(new DateTimeImmutable($expect_at), $subject->getScheduleSendAfter());
@@ -246,11 +245,9 @@ final class CreateTaskOptionsTest extends TestCase
     public function testItUsesDefaultCreateTimeForThrottleIfNotSet(): void
     {
         $subject = new CreateTaskOptions(
-            [
-                'task_id_from' => 'anything',
-                'throttle_interval' => new DateInterval('PT1H'),
-                'throttle_delay_secs' => 60,
-            ]
+            throttle_delay_secs: 60,
+            throttle_interval: new DateInterval('PT1H'),
+            task_id_from: 'anything',
         );
         $scheduled = $subject->getScheduleSendAfter();
         // Actual value is asserted above, this just tests that the flow didn't require an explicit date

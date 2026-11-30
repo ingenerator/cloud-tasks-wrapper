@@ -5,7 +5,6 @@ namespace Ingenerator\CloudTasksWrapper\Client;
 use DateInterval;
 use DateTimeImmutable;
 use Ingenerator\PHPUtils\DateTime\DateTimeImmutableFactory;
-use Ingenerator\PHPUtils\Object\ObjectPropertyPopulator;
 use Ingenerator\PHPUtils\StringEncoding\JSON;
 use InvalidArgumentException;
 
@@ -16,56 +15,48 @@ use function http_build_query;
 use function str_contains;
 
 /**
- * @phpstan-type TBodyOption array{json: mixed}|array{form: array<string, mixed>}|string
+ * @phpstan-type TBodyArray array{json: mixed}|array{form: array<string, mixed>}
+ * @phpstan-type TPartialCreateTaskOptions array{
+ *   _create_time?: DateTimeImmutable,
+ *   custom_handler_url?: string|null,
+ *   throw_on_duplicate?: bool,
+ *   throttle_delay_secs?: int,
+ *   throttle_interval?: DateInterval|null,
+ *   query?: array<string, mixed>,
+ *   body?: TBodyArray|string|null,
+ *   schedule_send_after?: DateTimeImmutable|null,
+ *   task_id?: string|null,
+ *   task_id_from?: string|null,
+ *   task_id_hash_options?: bool,
+ * }
  */
-class CreateTaskOptions
+final class CreateTaskOptions
 {
     /**
-     * Time the object was created (mostly to provide consistent / testable time-based behaviour).
+     * @var array<string, mixed>
      */
-    private readonly DateTimeImmutable $_create_time;
+    private readonly array $_raw_options;
 
     /**
      * Data to be sent in the body, can be JSON or form-encoded:
      * - to send JSON, 'body' => ['json' => [//data]]
      * - to send form, 'body' => ['form' => [//data]]
      */
-    private ?string $body = null;
+    private readonly ?string $body;
 
     /**
      * Extra headers to send with the HTTP request to the task handler.
      *
      * @var array<string, string>
      */
-    private array $headers = [];
+    private readonly array $headers;
 
-    /**
-     * Optionally specify a complete URL the task should be sent to, otherwise this will come from the TaskTypeConfig.
-     */
-    private ?string $custom_handler_url = null;
-
-    /**
-     * Optionally add GET parameters to the handler URL.
-     *
-     * The handler URL itself comes from the task type config.
-     *
-     * @var array<string, mixed>|null
-     */
-    private ?array $query = null;
+    private readonly int $throttle_delay_secs;
 
     /**
      * Optionally specify when the task should first be executed.
      */
-    private ?DateTimeImmutable $schedule_send_after = null;
-
-    /**
-     * Optional, specify a task ID for server-side dedupe by Cloud Tasks. Note per the
-     * docs this significantly reduces throughput especially if it is not a
-     * well-distributed hash value. For fastest dispatch allow Cloud Tasks to duplicate
-     * and deal with de-duping on receipt (necessary anyway as Tasks is always
-     * at-least-once delivery).
-     */
-    private ?string $task_id = null;
+    private readonly ?DateTimeImmutable $schedule_send_after;
 
     /**
      * Optional, *instead* of task_id, specify task_id_from to have the library automatically
@@ -73,71 +64,94 @@ class CreateTaskOptions
      * common case where you want to use a known string for deduping, but want the throughput of
      * well-distributed random-like task names.
      */
-    private ?string $task_id_from = null;
-
-    /**
-     * Optional, combine with `task_id_from` to include header, query values and schedule_send_after in the hashed ID.
-     *
-     * It's very common you just want to dedupe a particular execution at a particular time. This option hashes the
-     * values that usually make the submission unique. Can be used with, or without, the task_id_from option.
-     */
-    private bool $task_id_hash_options = false;
-
-    /**
-     * Number of seconds to delay execution after the end of a throttling window.
-     *
-     * See main throttling docs for further details.
-     */
-    private ?int $throttle_delay_secs = 60;
-
-    /**
-     * Optional, defer and throttle task execution to run on the provided interval.
-     *
-     * Use this where e.g. you want to queue a task on high-frequency changes but dedupe / group the
-     * executions together once the data for a given record has settled in some way. See main docs for
-     * details on usage.
-     */
-    private ?DateInterval $throttle_interval = null;
-
-    /**
-     * Whether to throw on a duplicate task (ALREADY_EXISTS) error, or to treat this as a safe condition.
-     *
-     * In many cases if you are setting a task_id (or task_id_from) to support server-side deduplication,
-     * then it's expected that you may get an `ALREADY_EXISTS` error when a task is deduplicated. Often
-     * this can be silently ignored by your app (if you just care it ran once) - set this flag to FALSE
-     * to have the wrapper swallow that error.
-     */
-    private bool $throw_on_duplicate = true;
+    private readonly ?string $task_id_from;
 
     /**
      * Create an instance.
      *
      * See the class property list for the allowed keys and documentation
      *
-     * @param array<string, mixed> $_raw_options
+     * @param array<string, string> $headers
+     * @param TBodyArray|string|null $body
      */
     public function __construct(
-        private readonly array $_raw_options,
-    ) {
-        /* @phpstan-ignore assign.propertyType (need to refactor the create args separately) */
-        $this->_create_time = $this->_raw_options['_create_time'] ?? new DateTimeImmutable();
-        $options = $this->_raw_options;
-        unset($options['_create_time']);
+        /**
+         * Time the object was created (mostly to provide consistent / testable time-based behaviour).
+         */
+        private readonly DateTimeImmutable $_create_time = new DateTimeImmutable(),
 
-        /* @phpstan-ignore argument.type (need to refactor the create args separately) */
-        $encoded = $this->encodeBodyOption($options['body'] ?? null);
-        if ($encoded) {
-            $options['body'] = $encoded['body'];
-            // ??= means only set this key if not already present / null
-            // equivalent to if (!isset($op['hdr']['CT']) { $op['hdr']['CT'] = $foo } or to using array_merge
-            // to set a default
-            /* @phpstan-ignore offsetAccess.nonOffsetAccessible (need to refactor the create args separately) */
-            $options['headers']['Content-Type'] ??= $encoded['Content-Type'];
+        /**
+         * Optionally specify a complete URL the task should be sent to, otherwise this will come from the TaskTypeConfig.
+         */
+        private readonly ?string $custom_handler_url = null,
+        /**
+         * Whether to throw on a duplicate task (ALREADY_EXISTS) error, or to treat this as a safe condition.
+         *
+         * In many cases if you are setting a task_id (or task_id_from) to support server-side deduplication,
+         * then it's expected that you may get an `ALREADY_EXISTS` error when a task is deduplicated. Often
+         * this can be silently ignored by your app (if you just care it ran once) - set this flag to FALSE
+         * to have the wrapper swallow that error.
+         */
+        private readonly bool $throw_on_duplicate = true,
+
+        /*
+         * Number of seconds to delay execution after the end of a throttling window.
+         *
+         * See main throttling docs for further details.
+         */
+        ?int $throttle_delay_secs = null,
+
+        /**
+         * Optional, defer and throttle task execution to run on the provided interval.
+         *
+         * Use this where e.g. you want to queue a task on high-frequency changes but dedupe / group the
+         * executions together once the data for a given record has settled in some way. See main docs for
+         * details on usage.
+         */
+        private readonly ?DateInterval $throttle_interval = null,
+
+        /**
+         * Optionally add GET parameters to the handler URL.
+         *
+         * The handler URL itself comes from the task type config.
+         *
+         * @var array<string, mixed>|null
+         */
+        private readonly ?array $query = null,
+        array|string|null $body = null,
+        array $headers = [],
+        ?DateTimeImmutable $schedule_send_after = null,
+
+        /**
+         * Optional, specify a task ID for server-side dedupe by Cloud Tasks. Note per the
+         * docs this significantly reduces throughput especially if it is not a
+         * well-distributed hash value. For fastest dispatch allow Cloud Tasks to duplicate
+         * and deal with de-duping on receipt (necessary anyway as Tasks is always
+         * at-least-once delivery).
+         */
+        private readonly ?string $task_id = null,
+        ?string $task_id_from = null,
+        /**
+         * Optional, combine with `task_id_from` to include header, query values and schedule_send_after in the hashed ID.
+         *
+         * It's very common you just want to dedupe a particular execution at a particular time. This option hashes the
+         * values that usually make the submission unique. Can be used with, or without, the task_id_from option.
+         */
+        private readonly bool $task_id_hash_options = false,
+    ) {
+        $this->_raw_options = get_defined_vars();
+
+        if (is_array($body)) {
+            $encoded = $this->encodeBodyOption($body);
+            $this->body = $encoded['body'];
+            $headers['Content-Type'] ??= $encoded['Content-Type'];
+        } else {
+            $this->body = $body;
         }
 
-        ObjectPropertyPopulator::assignHash($this, $options);
+        $this->headers = $headers;
 
-        if ($this->task_id && $this->task_id_from) {
+        if ($this->task_id && $task_id_from) {
             throw new InvalidArgumentException('Cannot set both task_id and task_id_from');
         }
         if ($this->task_id && $this->task_id_hash_options) {
@@ -150,29 +164,41 @@ class CreateTaskOptions
             );
         }
 
-        if (isset($this->_raw_options['throttle_delay_secs']) && !$this->throttle_interval) {
+        if (isset($throttle_delay_secs) && !$this->throttle_interval) {
             // Only matters if they set it explicitly so we check $options not the property which has a default
             throw new InvalidArgumentException('Cannot use throttle_delay_secs without throttle_interval');
         }
 
-        $this->parseThrottleOptions();
+        $this->throttle_delay_secs = $throttle_delay_secs ?? 60;
+
+        if ($this->throttle_interval instanceof DateInterval) {
+            if ($schedule_send_after instanceof DateTimeImmutable) {
+                throw new InvalidArgumentException('Cannot set both schedule_send_after and throttle_interval');
+            }
+            if (!$task_id_from) {
+                throw new InvalidArgumentException('Cannot set throttle_interval without task_id_from');
+            }
+
+            $this->schedule_send_after = $this->calculateThrottledScheduleTime($this->throttle_interval);
+            $task_id_from .= '@'.$this->schedule_send_after->format('U.u');
+        } else {
+            $this->schedule_send_after = $schedule_send_after;
+        }
 
         if ($this->task_id_hash_options) {
-            $this->appendOptionsToTaskIdFrom();
+            $this->task_id_from = $this->appendOptionsToTaskIdFrom($task_id_from ?? '');
+        } else {
+            $this->task_id_from = $task_id_from;
         }
     }
 
     /**
-     * @param TBodyOption|null $body
+     * @param TBodyArray $body
      *
-     * @return ($body is array ? array{body: string, Content-Type: string}: null)
+     * @return array{body: string, Content-Type: string}
      */
-    private function encodeBodyOption(array|string|null $body): ?array
+    private function encodeBodyOption(array $body): array
     {
-        if (!is_array($body)) {
-            return null;
-        }
-
         $hasSingleType = count($body) === 1;
 
         return match (true) {
@@ -188,33 +214,19 @@ class CreateTaskOptions
         };
     }
 
-    private function parseThrottleOptions(): void
+    private function calculateThrottledScheduleTime(DateInterval $throttle_interval): DateTimeImmutable
     {
-        if (!$this->throttle_interval instanceof DateInterval) {
-            return;
-        }
-
-        if ($this->schedule_send_after instanceof DateTimeImmutable) {
-            throw new InvalidArgumentException('Cannot set both schedule_send_after and throttle_interval');
-        }
-        if (!$this->task_id_from) {
-            throw new InvalidArgumentException('Cannot set throttle_interval without task_id_from');
-        }
-
         // Round up the curent time to the end of the next bucketing window.
         // E.g. a task executed at 11:03:30 with a `PT5M` interval will be rounded up to 11:05:00.
 
-        $bucket_seconds = $this->calculateIntervalSeconds($this->throttle_interval);
+        $bucket_seconds = $this->calculateIntervalSeconds($throttle_interval);
         $bucket_ends_ts = (int) ($bucket_seconds * ceil($this->_create_time->format('U.u') / $bucket_seconds));
 
         // Then add the throttle_delay_seconds to get the time the task should actually run.
         // So e.g. with the default 60 second delay, our 11:03:30 task will run at 11:06:00.
         // The delay just needs to be long enough to guarantee that anything that created a task at 11:04:59.999999 will
         // have completed / committed any work-in-progress by the time the deferred task is executed.
-        $exec_time = DateTimeImmutableFactory::atUnixSeconds($bucket_ends_ts + $this->throttle_delay_secs);
-
-        $this->schedule_send_after = $exec_time;
-        $this->task_id_from .= '@'.$this->schedule_send_after->format('U.u');
+        return DateTimeImmutableFactory::atUnixSeconds($bucket_ends_ts + $this->throttle_delay_secs);
     }
 
     private function calculateIntervalSeconds(DateInterval $interval): int
@@ -225,7 +237,7 @@ class CreateTaskOptions
         return $end->getTimestamp() - $start->getTimestamp();
     }
 
-    private function appendOptionsToTaskIdFrom(): void
+    private function appendOptionsToTaskIdFrom(string $task_id_from): string
     {
         $parts = [];
         if ($this->schedule_send_after instanceof DateTimeImmutable) {
@@ -237,7 +249,8 @@ class CreateTaskOptions
         if ($this->headers) {
             $parts[] = JSON::encode($this->headers);
         }
-        $this->task_id_from .= \implode('', $parts);
+
+        return $task_id_from.\implode('', $parts);
     }
 
     /**
