@@ -37,33 +37,17 @@ final class CreateTaskOptions
      */
     private readonly array $_raw_options;
 
-    /**
-     * Data to be sent in the body, can be JSON or form-encoded:
-     * - to send JSON, 'body' => ['json' => [//data]]
-     * - to send form, 'body' => ['form' => [//data]]
-     */
     private readonly ?string $body;
 
     /**
-     * Extra headers to send with the HTTP request to the task handler.
-     *
      * @var array<string, string>
      */
     private readonly array $headers;
 
     private readonly int $throttle_delay_secs;
 
-    /**
-     * Optionally specify when the task should first be executed.
-     */
     private readonly ?DateTimeImmutable $schedule_send_after;
 
-    /**
-     * Optional, *instead* of task_id, specify task_id_from to have the library automatically
-     * calculate the task_id as an SHA256 hash of the application-provided string. Supports the
-     * common case where you want to use a known string for deduping, but want the throughput of
-     * well-distributed random-like task names.
-     */
     private readonly ?string $task_id_from;
 
     /**
@@ -71,73 +55,62 @@ final class CreateTaskOptions
      *
      * See the class property list for the allowed keys and documentation
      *
-     * @param array<string, string> $headers
-     * @param TBodyArray|string|null $body
+     * @param DateTimeImmutable $schedule_send_after Optionally specify when the task should first be executed.
+     *                                               Cannot be used with $throttle_interval.
+     *                                               Note that this is the earliest time Cloud Tasks will dispatch the task, it
+     *                                               may be later if the queue is backlogged.
+     * @param ?DateInterval $throttle_interval Optional, defer and throttle task execution to run on the provided interval.
+     *                                         Use this where e.g. you want to queue a task on high-frequency changes but dedupe / group the
+     *                                         executions together once the data for a given record has settled in some way. See main docs for
+     *                                         details on usage.
+     * @param ?int $throttle_delay_secs Number of seconds to delay execution after the end of a throttling window.
+     *                                  Note this internally defaults to 60 seconds if throttling is requested.
+     * @param ?string $custom_handler_url optionally specify a complete URL the task should be sent to, otherwise this will come from the TaskTypeConfig
+     * @param array<string,mixed>|null $query optionally add GET parameters to the handler URL
+     * @param array<string, string> $headers Extra headers to send with the HTTP request to the task handler.
+     *                                       Content-Type will be added (if not already present) if you pass an array $body
+     * @param TBodyArray|string|null $body Data to be sent in the body, can be JSON or form-encoded:
+     *                                     - to send JSON, 'body' => ['json' => [//data]]
+     *                                     - to send form, 'body' => ['form' => [//data]]
+     * @param ?string $task_id Optional, specify a task ID for server-side dedupe by Cloud Tasks.
+     *                        Note per the docs this significantly reduces throughput especially if it is not a
+     *                        well-distributed hash value. For fastest dispatch allow Cloud Tasks to duplicate
+     *                        and deal with de-duping on receipt (necessary anyway as Tasks is always
+     *                        at-least-once delivery).
+     * @param ?string $task_id_from Optional, *instead* of task_id, specify task_id_from to have the library automatically
+     *                              calculate the task_id as an SHA256 hash of the application-provided string. Supports the
+     *                              common case where you want to use a known string for deduping, but want the throughput of
+     *                              well-distributed random-like task names.
+     * @param bool $task_id_hash_options  Optional, combine with `task_id_from` to include header, query values and schedule_send_after in the hashed ID.
+     *                                    It's very common you just want to dedupe a particular execution at a particular time. This option hashes the
+     *                                    values that usually make the submission unique. Can be used with, or without, the task_id_from option.
+     * @param bool $throw_on_duplicate Whether to throw on a duplicate task (ALREADY_EXISTS) error, or to treat this as a safe condition.
+     *                                 In many cases if you are setting a task_id (or task_id_from) to support server-side deduplication,
+     *                                 then it's expected that you may get an `ALREADY_EXISTS` error when a task is deduplicated. Often
+     *                                 this can be silently ignored by your app (if you just care it ran once) - set this flag to FALSE
+     *                                 to have the wrapper swallow that error.
+     * @param DateTimeImmutable $_create_time time the object was created (mostly to provide consistent / testable time-based behaviour)
      */
     public function __construct(
-        /**
-         * Time the object was created (mostly to provide consistent / testable time-based behaviour).
-         */
-        private readonly DateTimeImmutable $_create_time = new DateTimeImmutable(),
-
-        /**
-         * Optionally specify a complete URL the task should be sent to, otherwise this will come from the TaskTypeConfig.
-         */
-        private readonly ?string $custom_handler_url = null,
-        /**
-         * Whether to throw on a duplicate task (ALREADY_EXISTS) error, or to treat this as a safe condition.
-         *
-         * In many cases if you are setting a task_id (or task_id_from) to support server-side deduplication,
-         * then it's expected that you may get an `ALREADY_EXISTS` error when a task is deduplicated. Often
-         * this can be silently ignored by your app (if you just care it ran once) - set this flag to FALSE
-         * to have the wrapper swallow that error.
-         */
-        private readonly bool $throw_on_duplicate = true,
-
-        /*
-         * Number of seconds to delay execution after the end of a throttling window.
-         *
-         * See main throttling docs for further details.
-         */
+        // Task scheduling options
+        ?DateTimeImmutable $schedule_send_after = null,
+        private readonly ?DateInterval $throttle_interval = null,
         ?int $throttle_delay_secs = null,
 
-        /**
-         * Optional, defer and throttle task execution to run on the provided interval.
-         *
-         * Use this where e.g. you want to queue a task on high-frequency changes but dedupe / group the
-         * executions together once the data for a given record has settled in some way. See main docs for
-         * details on usage.
-         */
-        private readonly ?DateInterval $throttle_interval = null,
-
-        /**
-         * Optionally add GET parameters to the handler URL.
-         *
-         * The handler URL itself comes from the task type config.
-         *
-         * @var array<string, mixed>|null
-         */
+        // Task HTTP request properties
+        private readonly ?string $custom_handler_url = null,
         private readonly ?array $query = null,
-        array|string|null $body = null,
         array $headers = [],
-        ?DateTimeImmutable $schedule_send_after = null,
+        array|string|null $body = null,
 
-        /**
-         * Optional, specify a task ID for server-side dedupe by Cloud Tasks. Note per the
-         * docs this significantly reduces throughput especially if it is not a
-         * well-distributed hash value. For fastest dispatch allow Cloud Tasks to duplicate
-         * and deal with de-duping on receipt (necessary anyway as Tasks is always
-         * at-least-once delivery).
-         */
+        // Task ID / naming options
         private readonly ?string $task_id = null,
         ?string $task_id_from = null,
-        /**
-         * Optional, combine with `task_id_from` to include header, query values and schedule_send_after in the hashed ID.
-         *
-         * It's very common you just want to dedupe a particular execution at a particular time. This option hashes the
-         * values that usually make the submission unique. Can be used with, or without, the task_id_from option.
-         */
         private readonly bool $task_id_hash_options = false,
+        private readonly bool $throw_on_duplicate = true,
+
+        // Internal / testing params
+        private readonly DateTimeImmutable $_create_time = new DateTimeImmutable(),
     ) {
         $this->_raw_options = get_defined_vars();
 

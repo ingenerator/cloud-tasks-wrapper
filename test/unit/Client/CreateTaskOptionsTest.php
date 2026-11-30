@@ -225,10 +225,10 @@ final class CreateTaskOptionsTest extends TestCase
         string $expect_id_from,
     ): void {
         $subject = new CreateTaskOptions(
-            _create_time: new DateTimeImmutable($create_at),
-            throttle_delay_secs: $delay_secs,
             throttle_interval: new DateInterval('PT5M'),
+            throttle_delay_secs: $delay_secs,
             task_id_from: 'app-task-id',
+            _create_time: new DateTimeImmutable($create_at),
         );
 
         $this->assertEquals(new DateTimeImmutable($expect_at), $subject->getScheduleSendAfter());
@@ -245,8 +245,8 @@ final class CreateTaskOptionsTest extends TestCase
     public function testItUsesDefaultCreateTimeForThrottleIfNotSet(): void
     {
         $subject = new CreateTaskOptions(
-            throttle_delay_secs: 60,
             throttle_interval: new DateInterval('PT1H'),
+            throttle_delay_secs: 60,
             task_id_from: 'anything',
         );
         $scheduled = $subject->getScheduleSendAfter();

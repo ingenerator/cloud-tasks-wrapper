@@ -284,7 +284,7 @@ final class CloudTaskCreatorTest extends TestCase
         try {
             $subject->create(
                 'anything',
-                new CreateTaskOptions(throw_on_duplicate: true, task_id: 'foobar')
+                new CreateTaskOptions(task_id: 'foobar', throw_on_duplicate: true)
             );
             $this->fail('Expected exception, none got');
         } catch (TaskCreationFailedException $e) {
@@ -317,7 +317,7 @@ final class CloudTaskCreatorTest extends TestCase
         $subject = $this->newSubject();
         $result = $subject->create(
             'anything',
-            new CreateTaskOptions(throw_on_duplicate: false, task_id: 'foobar')
+            new CreateTaskOptions(task_id: 'foobar', throw_on_duplicate: false)
         );
         $this->assertSame(
             CloudTasksClient::taskName('mine', 'mars', 'archival', 'foobar'),
