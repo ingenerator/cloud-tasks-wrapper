@@ -84,18 +84,16 @@ final class CreateTaskOptionsTest extends TestCase
 
     /**
      * @param TPartialCreateTaskOptions $opts
+     * @param array<mixed> $expectQuery
      */
-    #[TestWith([['query' => ['foo' => 'bar']], true])]
-    #[TestWith([['query' => null], false])]
-    #[TestWith([[], false])]
-    public function testItCanHaveQuery(array $opts, bool $expect): void
+    #[TestWith([['query' => ['foo' => 'bar']], true, ['foo' => 'bar']])]
+    #[TestWith([['query' => []], false, []])]
+    #[TestWith([[], false, []])]
+    public function testItCanHaveQuery(array $opts, bool $expectHas, array $expectQuery): void
     {
         $subject = new CreateTaskOptions(...$opts);
-        $this->assertSame($expect, $subject->hasQuery());
-        if ($expect) {
-            assert(array_key_exists('query', $opts), 'Must specify query if expecting a query');
-            $this->assertSame($opts['query'], $subject->getQuery());
-        }
+        $this->assertSame($expectHas, $subject->hasQuery());
+        $this->assertSame($expectQuery, $subject->getQuery());
     }
 
     /**

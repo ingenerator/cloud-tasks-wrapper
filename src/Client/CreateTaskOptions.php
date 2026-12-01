@@ -20,9 +20,10 @@ use function str_contains;
  *   _create_time?: DateTimeImmutable,
  *   custom_handler_url?: string|null,
  *   throw_on_duplicate?: bool,
- *   throttle_delay_secs?: int,
+ *   throttle_delay_secs?: int|null,
  *   throttle_interval?: DateInterval|null,
  *   query?: array<string, mixed>,
+ *   headers?: array<string, string>,
  *   body?: TBodyArray|string|null,
  *   schedule_send_after?: DateTimeImmutable|null,
  *   task_id?: string|null,
@@ -66,7 +67,7 @@ final class CreateTaskOptions
      * @param ?int $throttle_delay_secs Number of seconds to delay execution after the end of a throttling window.
      *                                  Note this internally defaults to 60 seconds if throttling is requested.
      * @param ?string $custom_handler_url optionally specify a complete URL the task should be sent to, otherwise this will come from the TaskTypeConfig
-     * @param array<string,mixed>|null $query optionally add GET parameters to the handler URL
+     * @param array<string,mixed> $query optionally add GET parameters to the handler URL
      * @param array<string, string> $headers Extra headers to send with the HTTP request to the task handler.
      *                                       Content-Type will be added (if not already present) if you pass an array $body
      * @param TBodyArray|string|null $body Data to be sent in the body, can be JSON or form-encoded:
@@ -99,7 +100,7 @@ final class CreateTaskOptions
 
         // Task HTTP request properties
         private readonly ?string $custom_handler_url = null,
-        private readonly ?array $query = null,
+        private readonly array $query = [],
         array $headers = [],
         array|string|null $body = null,
 
@@ -131,7 +132,7 @@ final class CreateTaskOptions
             throw new InvalidArgumentException('Cannot set both task_id and task_id_hash_options');
         }
 
-        if (str_contains($this->custom_handler_url ?? '', '?') && !empty($this->query)) {
+        if (str_contains($this->custom_handler_url ?? '', '?') && $this->query !== []) {
             throw new InvalidArgumentException(
                 'Cannot set a query if your custom_handler_url already includes a querystring'
             );
@@ -261,9 +262,9 @@ final class CreateTaskOptions
     }
 
     /**
-     * @return array<string, mixed>|null
+     * @return array<string, mixed>
      */
-    public function getQuery(): ?array
+    public function getQuery(): array
     {
         return $this->query;
     }
@@ -282,11 +283,11 @@ final class CreateTaskOptions
     }
 
     /**
-     * @phpstan-assert-if-true array<string,mixed> $this->getQuery()
+     * @phpstan-assert-if-true non-empty-array<string,mixed> $this->getQuery()
      */
     public function hasQuery(): bool
     {
-        return !empty($this->query);
+        return $this->query !== [];
     }
 
     public function shouldThrowOnDuplicate(): bool
@@ -301,7 +302,7 @@ final class CreateTaskOptions
     {
         $options = $this->getRawOptions();
         $options['headers'] = $merge
-          ? [...$options['headers'], $headers]
+          ? [...($options['headers'] ?? []), ...$headers]
           : $headers;
 
         return new self(...$options);
