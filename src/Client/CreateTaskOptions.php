@@ -33,7 +33,7 @@ use function str_contains;
 final class CreateTaskOptions
 {
     /**
-     * @var array<string, mixed>
+     * @var TPartialCreateTaskOptions
      */
     private readonly array $_raw_options;
 
@@ -269,7 +269,7 @@ final class CreateTaskOptions
     }
 
     /**
-     * @return array<string, mixed>
+     * @return TPartialCreateTaskOptions
      */
     public function getRawOptions(): array
     {
@@ -292,5 +292,18 @@ final class CreateTaskOptions
     public function shouldThrowOnDuplicate(): bool
     {
         return $this->throw_on_duplicate;
+    }
+
+    /**
+     * @param array<string,string> $headers
+     */
+    public function withHeaders(array $headers, bool $merge = true): CreateTaskOptions
+    {
+        $options = $this->getRawOptions();
+        $options['headers'] = $merge
+          ? [...$options['headers'], $headers]
+          : $headers;
+
+        return new self(...$options);
     }
 }
