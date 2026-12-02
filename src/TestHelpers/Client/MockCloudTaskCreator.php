@@ -3,8 +3,6 @@
 namespace Ingenerator\CloudTasksWrapper\TestHelpers\Client;
 
 use Closure;
-use DateInterval;
-use DateTimeImmutable;
 use Ingenerator\CloudTasksWrapper\Client\CreateTaskOptions;
 use Ingenerator\CloudTasksWrapper\Client\TaskCreationFailedException;
 use Ingenerator\CloudTasksWrapper\Client\TaskCreator;
