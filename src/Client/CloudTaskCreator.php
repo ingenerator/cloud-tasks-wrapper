@@ -16,14 +16,14 @@ use Psr\Log\LoggerInterface;
 
 use function http_build_query;
 
-class CloudTaskCreator implements TaskCreator
+final class CloudTaskCreator implements TaskCreator
 {
-    protected CloudTasksClientInterface $client;
+    private CloudTasksClientInterface $client;
 
     public function __construct(
         CloudTasksClient|CloudTasksClientInterface $client,
-        protected TaskTypeConfigProvider $task_config,
-        protected LoggerInterface $logger,
+        private readonly TaskTypeConfigProvider $task_config,
+        private readonly LoggerInterface $logger,
     ) {
         $this->client = $client instanceof CloudTasksClientInterface
             ? $client
@@ -107,7 +107,7 @@ class CloudTaskCreator implements TaskCreator
         }
     }
 
-    protected function oidcTokenUnlessAnonymous(string $email, ?string $custom_audience): ?OidcToken
+    private function oidcTokenUnlessAnonymous(string $email, ?string $custom_audience): ?OidcToken
     {
         if ($email === 'anonymous') {
             return null;
@@ -123,7 +123,7 @@ class CloudTaskCreator implements TaskCreator
         return new OidcToken($options);
     }
 
-    protected function toTimestampOrNull(?DateTimeImmutable $datetime): ?Timestamp
+    private function toTimestampOrNull(?DateTimeImmutable $datetime): ?Timestamp
     {
         if (!$datetime instanceof DateTimeImmutable) {
             return null;
