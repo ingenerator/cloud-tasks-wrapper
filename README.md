@@ -76,14 +76,19 @@ The simplest possible example would be:
 
 ```php
 function something(TaskCreator $creator) {
-  $task_name = $creator->create('extract-image-text');
-  print "Queued task $task_name\n";
+    $task_name = $creator->create('extract-image-text');
+    print "Queued task $task_name\n";
 }
 
 function test_something_queues_task() {
-  $creator = new MockCloudTaskCreator;
-  something($creator);
-  $creator->assertQueuedExactly(['task_type' => 'extract-image-text', 'options' => []]);
+    $creator = new MockCloudTaskCreator;
+    something($creator);
+    $creator->assertQueuedExactly([
+        [
+            'task_type' => 'extract-image-text',
+            'options'   => new CreateTaskOptions(),
+        ],
+    ]);
 }
 
 ```
@@ -98,20 +103,20 @@ latency). We support:
 
 * `task_id`: An explicit ID that will be passed through as-is (we take care of appending this to the queue path to build
   the fully-qualified task_name that Cloud Tasks needs). Per the Cloud Tasks docs, these should be well-distributed
-  values to minimimse the performance impact.
+  values to minimise the performance impact. Cannot be used together with `task_id_from` or `task_id_hash_options`.
 
 * `task_id_from`: A string to convert (as an SHA256 hash) into a `task_id`. This simplifies your app providing
-  known/unqiue values that are also well-distributed.
+  known/unique values that are also well-distributed. Cannot be used together with `task_id`.
 
 * `task_id_hash_options`: If `TRUE`, the `query`, `headers` and `schedule_send_after` will be included in the hashed
-  task ID. Can be used with, or without, the `task_id_from`.
+  task ID. Can be used with or without `task_id_from`, but not with an explicit `task_id`.
 
 The task_id will also take account of throttling behaviour (see below).
 
 #### Ignoring duplicate task submissions
 
 By default Cloud Tasks gives an `ALREADY_EXISTS` error if you attempt to create two tasks with the same ID. If you are
-using server-side deduplication, this may well be intentional - `throw_on_duplicate => FALSE` tells the wrapper to
+using server-side deduplication, this may well be intentional - `throw_on_duplicate: false` tells the wrapper to
 ignore these errors and return as though the task was created successfully (since it has been, by another process).
 
 #### Including task payloads in the URL
@@ -126,7 +131,7 @@ task URL / querystring values (see below).
 ```php
 // With the default config above, this task will be delivered to
 // https://my.app/_task/recalculate-deletion-date?person_id=1532
-$creator->create('recalculate-deletion-date', new CreateTaskOptions(['query' => ['person_id' => 1532]]));
+$creator->create('recalculate-deletion-date', new CreateTaskOptions(query: ['person_id' => '1532']));
 ```
 
 #### Including task payloads in the body
@@ -138,23 +143,47 @@ Of course, sensitive or large values should not be included in `query`. Instead,
 $img = file_get_contents('some-image.jpg');
 $creator->create(
     'extract-image-text',
-    new CreateTaskOptions(['body' => $img, 'headers' => ['Content-Type' => 'image/jpeg']])
+    new CreateTaskOptions(body: $img, headers: ['Content-Type' => 'image/jpeg'])
 );
 
 // Or send structured data:
 $payload = ['remote_path' => 'https://signed.asset.storage.url', 'callback_uri' => 'https://my.app/img-done?token=foo'];
 
 // As JSON (adds default Content-Type: application/json but can be overridden)
-$creator->create('extract-image-text', new CreateTaskOptions(['body' => ['json' => $payload]]));
+$creator->create('extract-image-text', new CreateTaskOptions(body: ['json' => $payload]));
 
 // As HTTP form parameters (adds default Content-Type: application/x-www-form-urlencoded but can be overridden)
-$creator->create('extract-image-text', new CreateTaskOptions(['body' => ['form' => $payload]]));
+$creator->create('extract-image-text', new CreateTaskOptions(body: ['form' => $payload]));
+```
+
+#### Reusing task options and adding transaction markers
+
+`CreateTaskOptions` is readonly. Its `withOptions()` and `withHeaders()` methods return a new instance rather than
+changing the original: 
+* `withOptions()` replaces only the properties you specify
+* `withHeaders()` merges headers by default (new values replace existing values with the same name). Pass `merge: false` 
+   to `withHeaders()` to replace all headers.
+
+`TransactionMarkerMiddlewareHelper::addTransactionMarkerHeaders()` also returns a new `CreateTaskOptions` instance with
+the transaction marker headers added - designed for use with the TransactionMarkerMiddleware on server-side.
+
+```php
+$options = new CreateTaskOptions(headers: ['X-Request-ID' => $request_id]);
+$options_with_marker = TransactionMarkerMiddlewareHelper::addTransactionMarkerHeaders(
+    $options,
+    $transaction_uuid,
+    $transaction_expiry
+);
+
+$creator->create('some-task', $options_with_marker);
 ```
 
 #### Deferring execution to the future
 
-Provide e.g. `['schedule_send_after' => new \DateTimeImmutable('tomorrow 00:00:00');` to have Cloud Tasks hold the task
-and execute it later on. By default tasks are queued for immediate execution.
+Provide e.g. `new CreateTaskOptions(schedule_send_after: new \DateTimeImmutable('tomorrow 00:00:00'))` to have Cloud Tasks
+hold the task and execute it later on. By default tasks are queued for immediate execution. 
+
+`schedule_send_after` cannot be combined with `throttle_interval`.
 
 #### Throttling / batching execution of a specific task
 
@@ -168,25 +197,24 @@ settled. For example:
 * You want to email customers a delivery note when parcels are despatched. Outbound parcels are scanned individually,
   and collected multiple times a day. The system needs to group parcels that went together into a single email.
 
-For this we provide the `throttle_interval` and `throttle_delay_secs` (default 60 seconds) options. These work as a
-trailing-edge throttle / debounce:
+For this we provide the `throttle_interval` and `throttle_delay_secs` (default 60 seconds) options. The delay only has an
+effect when an interval is set. An interval requires `task_id_from` and cannot be combined with
+`schedule_send_after`. These options work as a trailing-edge throttle / debounce:
 
 ```php
 
-function onRecordUpdated(int $related_person_id)
+function onRecordUpdated(TaskCreator $creator, int $related_person_id)
 {
-    $creator->createTask(
+    $creator->create(
         'recalculate-deletion-date',
         new CreateTaskOptions(
-            [
-                // This *must* be provided to identify different instances of the same task
-                'task_id_from'        => 'recalc-delete-'.$related_person_id,
-                'throttle_interval'   => new \DateInterval('PT30M'),
-                'throttle_delay_secs' => 45,
-                // Recommended - ALREADY_EXISTS errors are expected and not important
-                'throw_on_duplicate'  => FALSE,
-                'query'               => ['person_id' => $related_person_id],
-            ]
+            // This *must* be provided to identify different instances of the same task
+            task_id_from: 'recalc-delete-'.$related_person_id,
+            throttle_interval: new \DateInterval('PT30M'),
+            throttle_delay_secs: 45,
+            // Recommended - ALREADY_EXISTS errors are expected and not important
+            throw_on_duplicate: false,
+            query: ['person_id' => $related_person_id],
         )
     );
 }
@@ -197,12 +225,12 @@ function onRecordUpdated(int $related_person_id)
 //  - add the execution time to the task_id_from when calculating the unique task name
 
 timeIsNow('11:15:30.0000');
-onRecordUpdated(15);
-onRecordUpdated(25);
+onRecordUpdated($creator, 15);
+onRecordUpdated($creator, 25);
 // - there are now two tasks queued, both for 11:30:45.000000, as they have different task_id_from values
 
 waitTillTime('11:29:59.9999');
-onRecordUpdated(15);
+onRecordUpdated($creator, 15);
 // - This will still attempt to create a task for 11:30:45.000000 and the ALREADY_EXISTS error will be silently
 //   ignored. This demonstrates the need for the throttle_delay_seconds to ensure that the task does not run until a
 //   reasonable period after the time window ends - if this task had already run it would not be run again.
@@ -215,8 +243,12 @@ onRecordUpdated(15);
 //     period while still deduping it with any triggers as subsequent parcels are scanned.
 
 waitTillTime('11:30:00.0000');
-onRecordUpdated(15);
-// - This will create a new task scheduled for 12:00:45.000000
+onRecordUpdated($creator, 15);
+// - At exactly the boundary this still targets 11:30:45.000000.
+
+waitTillTime('11:30:00.0001');
+onRecordUpdated($creator, 15);
+// - Just after the boundary, this creates a new task scheduled for 12:00:45.000000.
 
 ```
 
