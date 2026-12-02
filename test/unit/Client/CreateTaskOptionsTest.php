@@ -118,6 +118,50 @@ final class CreateTaskOptionsTest extends TestCase
     }
 
     /**
+     * @param TPartialCreateTaskOptions $options
+     */
+    #[DataProvider('provider_throttle_delay')]
+    public function testThrottleDelayDefaultsToSixtySecondsAndPreservesExplicitValues(
+        array $options,
+        int $expected_delay,
+    ): void {
+        $subject = new CreateTaskOptions(...$options);
+
+        $this->assertSame($expected_delay, $subject->throttle_delay_secs);
+    }
+
+    /**
+     * @return Iterator<string, array{TPartialCreateTaskOptions, int}>
+     */
+    public static function provider_throttle_delay(): Iterator
+    {
+        yield 'default delay' => [[], 60];
+
+        yield 'explicit null delay' => [
+            ['throttle_delay_secs' => null],
+            60,
+        ];
+
+        yield 'zero delay' => [
+            [
+                'throttle_interval' => new DateInterval('PT1M'),
+                'throttle_delay_secs' => 0,
+                'task_id_from' => 'task-id',
+            ],
+            0,
+        ];
+
+        yield 'custom delay' => [
+            [
+                'throttle_interval' => new DateInterval('PT1M'),
+                'throttle_delay_secs' => 30,
+                'task_id_from' => 'task-id',
+            ],
+            30,
+        ];
+    }
+
+    /**
      * @return Iterator<string, array{TPartialCreateTaskOptions, array<string, string>, TPartialCreateTaskOptions}>
      */
     public static function provider_with_headers_options(): Iterator
@@ -234,6 +278,7 @@ final class CreateTaskOptionsTest extends TestCase
             $with_headers->getRawOptions()['_create_time'] ?? null,
             'Clone should have same _create_time',
         );
+        $this->assertSame($subject->throttle_delay_secs, $with_headers->throttle_delay_secs);
     }
 
     /**
@@ -293,51 +338,6 @@ final class CreateTaskOptionsTest extends TestCase
         );
     }
 
-    public function testWithHeadersPreservesCalculatedThrottledSchedule(): void
-    {
-        $subject = new CreateTaskOptions(
-            throttle_interval: new DateInterval('PT24H'),
-            throttle_delay_secs: 30,
-            task_id_from: 'app-task-id',
-        );
-
-        $with_headers = $subject->withHeaders(['X-trace' => 'present']);
-
-        $this->assertEquals(
-            $subject->getScheduleSendAfter(),
-            $with_headers->getScheduleSendAfter(),
-            'Cloned object should have same schedule',
-        );
-    }
-
-    public function testWithHeadersChangesTaskIdWhenHashingOptions(): void
-    {
-        $subject = new CreateTaskOptions(
-            query: ['foo' => 'bar'],
-            headers: ['X-existing' => 'old'],
-            task_id_from: 'app-task-id',
-            task_id_hash_options: true,
-        );
-
-        $with_headers = $subject->withHeaders(['X-existing' => 'new']);
-
-        $this->assertSameArraySubset(
-            [
-                'headers' => ['X-existing' => 'new'],
-                'task_id_from' => 'app-task-id',
-                'task_id_hash_options' => true,
-            ],
-            $with_headers->getRawOptions(),
-            'Should clone with expected raw options'
-        );
-
-        $this->assertNotSame(
-            $subject->buildTaskName('/some/queue/path'),
-            $with_headers->buildTaskName('/some/queue/path'),
-            'Should generate different task ID due to different headers'
-        );
-    }
-
     /**
      * @param TPartialCreateTaskOptions $opts
      */
@@ -349,21 +349,5 @@ final class CreateTaskOptionsTest extends TestCase
     {
         $subject = new CreateTaskOptions(...$opts);
         $this->assertSame($expect, $subject->shouldThrowOnDuplicate());
-    }
-
-    /**
-     * @param array<string, mixed> $expect
-     * @param array<string, mixed> $actual
-     */
-    private function assertSameArraySubset(array $expect, array $actual, ?string $msg = null): void
-    {
-        $actual_subset = array_intersect_key($actual, $expect);
-        ksort($actual_subset);
-        ksort($expect);
-        $this->assertSame(
-            $expect,
-            $actual_subset,
-            $msg ?? 'Expected actual array to exactly contain the expected subset',
-        );
     }
 }

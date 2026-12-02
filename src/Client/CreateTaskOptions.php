@@ -4,14 +4,9 @@ namespace Ingenerator\CloudTasksWrapper\Client;
 
 use DateInterval;
 use DateTimeImmutable;
-use Ingenerator\PHPUtils\DateTime\DateTimeImmutableFactory;
-use Ingenerator\PHPUtils\StringEncoding\JSON;
 use InvalidArgumentException;
 
 use function array_keys;
-use function ceil;
-use function hash;
-use function http_build_query;
 use function str_contains;
 
 /**
@@ -38,28 +33,17 @@ final readonly class CreateTaskOptions
      */
     private array $_raw_options;
 
-    private ?string $body;
-
-    /**
-     * @var array<string, string>
-     */
-    private array $headers;
-
-    private int $throttle_delay_secs;
-
-    private ?DateTimeImmutable $schedule_send_after;
-
-    private ?string $task_id_from;
+    public int $throttle_delay_secs;
 
     /**
      * Create an instance.
      *
      * See the class property list for the allowed keys and documentation
      *
-     * @param DateTimeImmutable $schedule_send_after Optionally specify when the task should first be executed.
-     *                                               Cannot be used with $throttle_interval.
-     *                                               Note that this is the earliest time Cloud Tasks will dispatch the task, it
-     *                                               may be later if the queue is backlogged.
+     * @param ?DateTimeImmutable $schedule_send_after Optionally specify when the task should first be executed.
+     *                                                Cannot be used with $throttle_interval.
+     *                                                Note that this is the earliest time Cloud Tasks will dispatch the task, it
+     *                                                may be later if the queue is backlogged.
      * @param ?DateInterval $throttle_interval Optional, defer and throttle task execution to run on the provided interval.
      *                                         Use this where e.g. you want to queue a task on high-frequency changes but dedupe / group the
      *                                         executions together once the data for a given record has settled in some way. See main docs for
@@ -94,38 +78,32 @@ final readonly class CreateTaskOptions
      */
     public function __construct(
         // Task scheduling options
-        ?DateTimeImmutable $schedule_send_after = null,
-        private ?DateInterval $throttle_interval = null,
+        public ?DateTimeImmutable $schedule_send_after = null,
+        public ?DateInterval $throttle_interval = null,
         ?int $throttle_delay_secs = null,
 
         // Task HTTP request properties
-        private ?string $custom_handler_url = null,
-        private array $query = [],
-        array $headers = [],
-        array|string|null $body = null,
+        public ?string $custom_handler_url = null,
+        public array $query = [],
+        public array $headers = [],
+        public array|string|null $body = null,
 
         // Task ID / naming options
-        private ?string $task_id = null,
-        ?string $task_id_from = null,
-        private bool $task_id_hash_options = false,
-        private bool $throw_on_duplicate = true,
+        public ?string $task_id = null,
+        public ?string $task_id_from = null,
+        public bool $task_id_hash_options = false,
+        public bool $throw_on_duplicate = true,
 
         // Internal / testing params
-        private DateTimeImmutable $_create_time = new DateTimeImmutable(),
+        public DateTimeImmutable $_create_time = new DateTimeImmutable(),
     ) {
         $this->_raw_options = get_defined_vars();
 
         if (is_array($body)) {
-            $encoded = $this->encodeBodyOption($body);
-            $this->body = $encoded['body'];
-            $headers['Content-Type'] ??= $encoded['Content-Type'];
-        } else {
-            $this->body = $body;
+            $this->validateBodyOption($body);
         }
 
-        $this->headers = $headers;
-
-        if ($this->task_id && $task_id_from) {
+        if ($this->task_id && $this->task_id_from) {
             throw new InvalidArgumentException('Cannot set both task_id and task_id_from');
         }
         if ($this->task_id && $this->task_id_hash_options) {
@@ -138,114 +116,31 @@ final readonly class CreateTaskOptions
             );
         }
 
-        if (isset($throttle_delay_secs) && !$this->throttle_interval) {
+        if ($throttle_delay_secs !== null && !$this->throttle_interval) {
             // Only matters if they set it explicitly so we check $options not the property which has a default
             throw new InvalidArgumentException('Cannot use throttle_delay_secs without throttle_interval');
         }
-
         $this->throttle_delay_secs = $throttle_delay_secs ?? 60;
 
         if ($this->throttle_interval instanceof DateInterval) {
-            if ($schedule_send_after instanceof DateTimeImmutable) {
+            if ($this->schedule_send_after instanceof DateTimeImmutable) {
                 throw new InvalidArgumentException('Cannot set both schedule_send_after and throttle_interval');
             }
-            if (!$task_id_from) {
+            if (!$this->task_id_from) {
                 throw new InvalidArgumentException('Cannot set throttle_interval without task_id_from');
             }
-
-            $this->schedule_send_after = $this->calculateThrottledScheduleTime($this->throttle_interval);
-            $task_id_from .= '@'.$this->schedule_send_after->format('U.u');
-        } else {
-            $this->schedule_send_after = $schedule_send_after;
-        }
-
-        if ($this->task_id_hash_options) {
-            $this->task_id_from = $this->appendOptionsToTaskIdFrom($task_id_from ?? '');
-        } else {
-            $this->task_id_from = $task_id_from;
         }
     }
 
     /**
      * @param TBodyArray $body
-     *
-     * @return array{body: string, Content-Type: string}
      */
-    private function encodeBodyOption(array $body): array
+    private function validateBodyOption(array $body): void
     {
-        $hasSingleType = count($body) === 1;
-
-        return match (true) {
-            $hasSingleType && array_key_exists('json', $body) => [
-                'body' => JSON::encode($body['json'], false),
-                'Content-Type' => 'application/json',
-            ],
-            $hasSingleType && array_key_exists('form', $body) => [
-                'body' => http_build_query($body['form']),
-                'Content-Type' => 'application/x-www-form-urlencoded',
-            ],
-            default => throw new InvalidArgumentException('Invalid body type: '.implode(',', array_keys($body))),
-        };
-    }
-
-    private function calculateThrottledScheduleTime(DateInterval $throttle_interval): DateTimeImmutable
-    {
-        // Round up the curent time to the end of the next bucketing window.
-        // E.g. a task executed at 11:03:30 with a `PT5M` interval will be rounded up to 11:05:00.
-
-        $bucket_seconds = $this->calculateIntervalSeconds($throttle_interval);
-        $bucket_ends_ts = (int) ($bucket_seconds * ceil($this->_create_time->format('U.u') / $bucket_seconds));
-
-        // Then add the throttle_delay_seconds to get the time the task should actually run.
-        // So e.g. with the default 60 second delay, our 11:03:30 task will run at 11:06:00.
-        // The delay just needs to be long enough to guarantee that anything that created a task at 11:04:59.999999 will
-        // have completed / committed any work-in-progress by the time the deferred task is executed.
-        return DateTimeImmutableFactory::atUnixSeconds($bucket_ends_ts + $this->throttle_delay_secs);
-    }
-
-    private function calculateIntervalSeconds(DateInterval $interval): int
-    {
-        $start = new DateTimeImmutable();
-        $end = $start->add($interval);
-
-        return $end->getTimestamp() - $start->getTimestamp();
-    }
-
-    private function appendOptionsToTaskIdFrom(string $task_id_from): string
-    {
-        $parts = [];
-        if ($this->schedule_send_after instanceof DateTimeImmutable) {
-            $parts[] = '@'.$this->schedule_send_after->format('U.u');
+        $keys = array_keys($body);
+        if ($keys !== ['form'] && $keys !== ['json']) {
+            throw new InvalidArgumentException('Invalid body type: '.implode(',', $keys));
         }
-        if ($this->query) {
-            $parts[] = '?'.http_build_query($this->query);
-        }
-        if ($this->headers) {
-            $parts[] = JSON::encode($this->headers);
-        }
-
-        return $task_id_from.\implode('', $parts);
-    }
-
-    /**
-     * Return the fully-qualified task name (which must include the queue path) if any.
-     */
-    public function buildTaskName(string $queue_path): ?string
-    {
-        if ($this->task_id_from) {
-            $id = hash('sha256', $this->task_id_from);
-        } elseif ($this->task_id) {
-            $id = $this->task_id;
-        } else {
-            return null;
-        }
-
-        return $queue_path.'/tasks/'.$id;
-    }
-
-    public function getBodyContent(): ?string
-    {
-        return $this->body;
     }
 
     /**
@@ -254,11 +149,6 @@ final readonly class CreateTaskOptions
     public function getHeaders(): array
     {
         return $this->headers;
-    }
-
-    public function getCustomHandlerUrl(): ?string
-    {
-        return $this->custom_handler_url;
     }
 
     /**
@@ -275,11 +165,6 @@ final readonly class CreateTaskOptions
     public function getRawOptions(): array
     {
         return $this->_raw_options;
-    }
-
-    public function getScheduleSendAfter(): ?DateTimeImmutable
-    {
-        return $this->schedule_send_after;
     }
 
     /**

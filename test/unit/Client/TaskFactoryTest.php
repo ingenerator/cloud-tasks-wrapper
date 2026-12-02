@@ -95,12 +95,12 @@ final class TaskFactoryTest extends TestCase
             ->createTask($this->taskTypeConfig(), new CreateTaskOptions(...$opts));
 
         $request = $task->getHttpRequest();
+        $this->assertInstanceOf(HttpRequest::class, $request);
 
         ksort($expect_headers);
         $actual_headers = iterator_to_array($request->getHeaders());
         ksort($actual_headers);
 
-        $this->assertInstanceOf(HttpRequest::class, $request);
         $this->assertSame(
             ['headers' => $expect_headers, 'body' => $expect_body],
             ['headers' => $actual_headers, 'body' => $request->getBody()],
