@@ -31,25 +31,25 @@ use function str_contains;
  *   task_id_hash_options?: bool,
  * }
  */
-final class CreateTaskOptions
+final readonly class CreateTaskOptions
 {
     /**
      * @var TPartialCreateTaskOptions
      */
-    private readonly array $_raw_options;
+    private array $_raw_options;
 
-    private readonly ?string $body;
+    private ?string $body;
 
     /**
      * @var array<string, string>
      */
-    private readonly array $headers;
+    private array $headers;
 
-    private readonly int $throttle_delay_secs;
+    private int $throttle_delay_secs;
 
-    private readonly ?DateTimeImmutable $schedule_send_after;
+    private ?DateTimeImmutable $schedule_send_after;
 
-    private readonly ?string $task_id_from;
+    private ?string $task_id_from;
 
     /**
      * Create an instance.
@@ -95,23 +95,23 @@ final class CreateTaskOptions
     public function __construct(
         // Task scheduling options
         ?DateTimeImmutable $schedule_send_after = null,
-        private readonly ?DateInterval $throttle_interval = null,
+        private ?DateInterval $throttle_interval = null,
         ?int $throttle_delay_secs = null,
 
         // Task HTTP request properties
-        private readonly ?string $custom_handler_url = null,
-        private readonly array $query = [],
+        private ?string $custom_handler_url = null,
+        private array $query = [],
         array $headers = [],
         array|string|null $body = null,
 
         // Task ID / naming options
-        private readonly ?string $task_id = null,
+        private ?string $task_id = null,
         ?string $task_id_from = null,
-        private readonly bool $task_id_hash_options = false,
-        private readonly bool $throw_on_duplicate = true,
+        private bool $task_id_hash_options = false,
+        private bool $throw_on_duplicate = true,
 
         // Internal / testing params
-        private readonly DateTimeImmutable $_create_time = new DateTimeImmutable(),
+        private DateTimeImmutable $_create_time = new DateTimeImmutable(),
     ) {
         $this->_raw_options = get_defined_vars();
 
