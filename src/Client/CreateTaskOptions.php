@@ -98,7 +98,7 @@ final readonly class CreateTaskOptions
 
         if (str_contains($this->custom_handler_url ?? '', '?') && $this->query !== []) {
             throw new InvalidArgumentException(
-                'Cannot set a query if your custom_handler_url already includes a querystring'
+                'Cannot set a query if your custom_handler_url already includes a querystring',
             );
         }
 
@@ -136,11 +136,21 @@ final readonly class CreateTaskOptions
      */
     public function withHeaders(array $headers, bool $merge = true): CreateTaskOptions
     {
-        $options = (array) $this;
-        $options['headers'] = $merge
-          ? [...$options['headers'], ...$headers]
-          : $headers;
+        return $this->withOptions([
+            'headers' => $merge
+              ? [...$this->headers, ...$headers]
+              : $headers,
+        ]);
+    }
 
-        return new self(...$options);
+    /**
+     * @param TPartialCreateTaskOptions $extraOptions
+     */
+    public function withOptions(array $extraOptions): CreateTaskOptions
+    {
+        return new self(...[
+            ...(array) $this,
+            ...$extraOptions,
+        ]);
     }
 }

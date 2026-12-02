@@ -319,4 +319,232 @@ final class CreateTaskOptionsTest extends TestCase
             $subject->withHeaders(...$args)->headers,
         );
     }
+
+    /**
+     * @return Iterator<string, array{TPartialCreateTaskOptions, TPartialCreateTaskOptions, array<string, mixed>}>
+     */
+    public static function provider_with_options(): Iterator
+    {
+        $schedule_send_after = new DateTimeImmutable('2020-12-07 11:03:02.3082');
+        $throttle_interval = new DateInterval('PT5M');
+
+        yield 'empty overrides preserve every option' => [
+            [
+                'schedule_send_after' => $schedule_send_after,
+                'throttle_delay_secs' => 30,
+                'custom_handler_url' => 'https://example.test/original',
+                'query' => ['original' => 'query'],
+                'headers' => ['X-Original' => 'value'],
+                'body' => ['json' => ['original' => 'body']],
+                'task_id' => 'original-id',
+                'throw_on_duplicate' => false,
+            ],
+            [],
+            [
+                'schedule_send_after' => $schedule_send_after,
+                'throttle_interval' => null,
+                'throttle_delay_secs' => 30,
+                'custom_handler_url' => 'https://example.test/original',
+                'query' => ['original' => 'query'],
+                'headers' => ['X-Original' => 'value'],
+                'body' => ['json' => ['original' => 'body']],
+                'task_id' => 'original-id',
+                'task_id_from' => null,
+                'task_id_hash_options' => false,
+                'throw_on_duplicate' => false,
+            ],
+        ];
+
+        yield 'overrides every option and replaces arrays' => [
+            [
+                'schedule_send_after' => $schedule_send_after,
+                'throttle_delay_secs' => 17,
+                'custom_handler_url' => 'https://example.test/original',
+                'query' => ['original' => 'query'],
+                'headers' => ['X-Original' => 'value'],
+                'body' => ['json' => ['original' => 'body']],
+                'task_id' => 'original-id',
+            ],
+            [
+                'schedule_send_after' => null,
+                'throttle_interval' => $throttle_interval,
+                'throttle_delay_secs' => 0,
+                'custom_handler_url' => 'https://example.test/replacement',
+                'query' => ['replacement' => 'query'],
+                'headers' => ['X-Replacement' => 'value'],
+                'body' => ['form' => ['replacement' => 'body']],
+                'task_id' => null,
+                'task_id_from' => 'replacement-id',
+                'task_id_hash_options' => true,
+                'throw_on_duplicate' => false,
+            ],
+            [
+                'schedule_send_after' => null,
+                'throttle_interval' => $throttle_interval,
+                'throttle_delay_secs' => 0,
+                'custom_handler_url' => 'https://example.test/replacement',
+                'query' => ['replacement' => 'query'],
+                'headers' => ['X-Replacement' => 'value'],
+                'body' => ['form' => ['replacement' => 'body']],
+                'task_id' => null,
+                'task_id_from' => 'replacement-id',
+                'task_id_hash_options' => true,
+                'throw_on_duplicate' => false,
+            ],
+        ];
+
+        yield 'overrides reset options to null false zero and empty arrays' => [
+            [
+                'schedule_send_after' => $schedule_send_after,
+                'throttle_delay_secs' => 30,
+                'custom_handler_url' => 'https://example.test/original',
+                'query' => ['original' => 'query'],
+                'headers' => ['X-Original' => 'value'],
+                'body' => ['json' => ['original' => 'body']],
+                'task_id' => 'original-id',
+                'throw_on_duplicate' => true,
+            ],
+            [
+                'schedule_send_after' => null,
+                'throttle_interval' => null,
+                'throttle_delay_secs' => 0,
+                'custom_handler_url' => null,
+                'query' => [],
+                'headers' => [],
+                'body' => null,
+                'task_id' => null,
+                'task_id_from' => null,
+                'task_id_hash_options' => false,
+                'throw_on_duplicate' => false,
+            ],
+            [
+                'schedule_send_after' => null,
+                'throttle_interval' => null,
+                'throttle_delay_secs' => 0,
+                'custom_handler_url' => null,
+                'query' => [],
+                'headers' => [],
+                'body' => null,
+                'task_id' => null,
+                'task_id_from' => null,
+                'task_id_hash_options' => false,
+                'throw_on_duplicate' => false,
+            ],
+        ];
+
+        yield 'overrides clear throttling and hash options' => [
+            [
+                'throttle_interval' => $throttle_interval,
+                'throttle_delay_secs' => 30,
+                'task_id_from' => 'original-source',
+                'task_id_hash_options' => true,
+            ],
+            [
+                'throttle_interval' => null,
+                'throttle_delay_secs' => 0,
+                'task_id_from' => null,
+                'task_id_hash_options' => false,
+            ],
+            [
+                'schedule_send_after' => null,
+                'throttle_interval' => null,
+                'throttle_delay_secs' => 0,
+                'custom_handler_url' => null,
+                'query' => [],
+                'headers' => [],
+                'body' => null,
+                'task_id' => null,
+                'task_id_from' => null,
+                'task_id_hash_options' => false,
+                'throw_on_duplicate' => true,
+            ],
+        ];
+    }
+
+    /**
+     * @param TPartialCreateTaskOptions $original_options
+     * @param TPartialCreateTaskOptions $extra_options
+     * @param array<string, mixed> $expected_options
+     */
+    #[DataProvider('provider_with_options')]
+    public function testWithOptionsClonesAndOverridesAllOptions(
+        array $original_options,
+        array $extra_options,
+        array $expected_options,
+    ): void {
+        $subject = new CreateTaskOptions(...$original_options);
+
+        $with_options = $subject->withOptions($extra_options);
+
+        $this->assertNotSame($subject, $with_options, 'Should return new object instance');
+        $this->assertSame($expected_options, (array) $with_options);
+    }
+
+    /**
+     * @return Iterator<string, array{TPartialCreateTaskOptions, TPartialCreateTaskOptions, string}>
+     */
+    public static function provider_with_options_invalid_combinations(): Iterator
+    {
+        $throttle_interval = new DateInterval('PT5M');
+        $schedule_send_after = new DateTimeImmutable('2020-12-07 11:03:02.3082');
+
+        yield 'original task ID conflicts with added source ID' => [
+            ['task_id' => 'original-id'],
+            ['task_id_from' => 'source-id'],
+            'task_id',
+        ];
+
+        yield 'original source ID conflicts with added task ID' => [
+            ['task_id_from' => 'original-source'],
+            ['task_id' => 'task-id'],
+            'task_id',
+        ];
+
+        yield 'original task ID conflicts with added hash options' => [
+            ['task_id' => 'original-id'],
+            ['task_id_hash_options' => true],
+            'task_id',
+        ];
+
+        yield 'original custom URL conflicts with added query' => [
+            ['custom_handler_url' => 'https://example.test/handler?existing=value'],
+            ['query' => ['new' => 'value']],
+            'querystring',
+        ];
+
+        yield 'original schedule conflicts with added throttling' => [
+            ['schedule_send_after' => $schedule_send_after],
+            ['throttle_interval' => $throttle_interval, 'task_id_from' => 'source-id'],
+            'throttle_interval',
+        ];
+
+        yield 'original throttling conflicts with added schedule' => [
+            ['throttle_interval' => $throttle_interval, 'task_id_from' => 'source-id'],
+            ['schedule_send_after' => $schedule_send_after],
+            'schedule_send_after',
+        ];
+
+        yield 'added throttling requires a source ID' => [
+            [],
+            ['throttle_interval' => $throttle_interval],
+            'task_id_from',
+        ];
+    }
+
+    /**
+     * @param TPartialCreateTaskOptions $original_options
+     * @param TPartialCreateTaskOptions $extra_options
+     */
+    #[DataProvider('provider_with_options_invalid_combinations')]
+    public function testWithOptionsValidatesCombinedOptions(
+        array $original_options,
+        array $extra_options,
+        string $expected_message,
+    ): void {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIsOrContains($expected_message);
+
+        $subject = new CreateTaskOptions(...$original_options);
+        $subject->withOptions($extra_options);
+    }
 }
