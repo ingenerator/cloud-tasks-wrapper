@@ -2,6 +2,7 @@
 
 namespace Ingenerator\CloudTasksWrapper\TestHelpers\Client;
 
+use Closure;
 use DateInterval;
 use DateTimeImmutable;
 use Ingenerator\CloudTasksWrapper\Client\CreateTaskOptions;
@@ -24,6 +25,17 @@ final class MockCloudTaskCreator implements TaskCreator
 
     private ?Throwable $will_throw = null;
 
+    private readonly Closure $task_id_generator;
+
+    /**
+     * @param Closure():string|null $task_id_generator Defaults to uniqid
+     */
+    public function __construct(
+        ?Closure $task_id_generator = null,
+    ) {
+        $this->task_id_generator = $task_id_generator ?? fn (): string => uniqid(more_entropy: true);
+    }
+
     public static function willThrow(?Throwable $e = null): static
     {
         $i = new self();
@@ -45,7 +57,7 @@ final class MockCloudTaskCreator implements TaskCreator
             throw $this->will_throw;
         }
 
-        return uniqid();
+        return ($this->task_id_generator)();
     }
 
     public function assertNoTasksQueued(): void
