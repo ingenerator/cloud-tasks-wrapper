@@ -2,28 +2,21 @@
 
 namespace Ingenerator\CloudTasksWrapper\Client;
 
-use DateTimeImmutable;
 use Google\ApiCore\ApiException;
 use Google\Cloud\Tasks\V2\Client\CloudTasksClient;
-use Google\Cloud\Tasks\V2\HttpMethod;
-use Google\Cloud\Tasks\V2\HttpRequest;
-use Google\Cloud\Tasks\V2\OidcToken;
-use Google\Cloud\Tasks\V2\Task;
-use Google\Protobuf\Timestamp;
 use Google\Rpc\Code;
 use Ingenerator\CloudTasksWrapper\TaskTypeConfigProvider;
 use Psr\Log\LoggerInterface;
 
-use function http_build_query;
-
 final class CloudTaskCreator implements TaskCreator
 {
-    private CloudTasksClientInterface $client;
+    private readonly CloudTasksClientInterface $client;
 
     public function __construct(
         CloudTasksClient|CloudTasksClientInterface $client,
         private readonly TaskTypeConfigProvider $task_config,
         private readonly LoggerInterface $logger,
+        private readonly TaskFactory $task_factory = new TaskFactory(),
     ) {
         $this->client = $client instanceof CloudTasksClientInterface
             ? $client
@@ -35,34 +28,7 @@ final class CloudTaskCreator implements TaskCreator
         $task_type = $this->task_config->getConfig($task_type_name);
         $options ??= new CreateTaskOptions();
 
-        $handler_url = $options->getCustomHandlerUrl() ?? $task_type->getHandlerUrl();
-        if ($options->hasQuery()) {
-            $handler_url .= '?'.http_build_query($options->getQuery());
-        }
-
-        $task_name = $options->buildTaskName($task_type->getQueuePath());
-
-        // Note passing the array values through array_filter first - protobuf internally differentiates
-        // between a field that is not present / undefined vs one that is explicitly set to null
-        // and some fields don't have valid `null` values
-        $task = new Task(array_filter(
-            [
-                'name' => $task_name,
-                'http_request' => new HttpRequest(array_filter(
-                    [
-                        'url' => $handler_url,
-                        'http_method' => HttpMethod::POST,
-                        'oidc_token' => $this->oidcTokenUnlessAnonymous(
-                            $task_type->getSignerEmail(),
-                            $task_type->getCustomTokenAudience()
-                        ),
-                        'headers' => $options->getHeaders(),
-                        'body' => $options->getBodyContent(),
-                    ]
-                )),
-                'schedule_time' => $this->toTimestampOrNull($options->getScheduleSendAfter()),
-            ]
-        ));
+        $task = $this->task_factory->createTask($task_type, $options);
 
         try {
             $result = $this->client->createTask(
@@ -83,9 +49,7 @@ final class CloudTaskCreator implements TaskCreator
             if ($e->getCode() === Code::ALREADY_EXISTS && !$options->shouldThrowOnDuplicate()) {
                 // This is an expected failure, we are using server-side-task-dedupe and the caller has asked
                 // for us to silently ignore failures to create duplicates of tasks that have already been queued.
-                assert(is_string($task_name), 'Can only fire ALREADY_EXISTS if a task name was provided');
-
-                return $task_name;
+                return $task->getName();
             }
 
             $this->logger->error(
@@ -94,7 +58,7 @@ final class CloudTaskCreator implements TaskCreator
                     'exception' => $e,
                     'exception_metadata' => $e->getMetadata(),
                     'task_info' => [
-                        'post_url' => $handler_url,
+                        'post_url' => $task->getHttpRequest()?->getUrl(),
                         'task_type' => $task_type,
                     ],
                 ]
@@ -105,35 +69,5 @@ final class CloudTaskCreator implements TaskCreator
                 $e
             );
         }
-    }
-
-    private function oidcTokenUnlessAnonymous(string $email, ?string $custom_audience): ?OidcToken
-    {
-        if ($email === 'anonymous') {
-            return null;
-        }
-
-        $options = [
-            'service_account_email' => $email,
-        ];
-        if ($custom_audience !== null) {
-            $options['audience'] = $custom_audience;
-        }
-
-        return new OidcToken($options);
-    }
-
-    private function toTimestampOrNull(?DateTimeImmutable $datetime): ?Timestamp
-    {
-        if (!$datetime instanceof DateTimeImmutable) {
-            return null;
-        }
-
-        return new Timestamp(
-            [
-                'seconds' => $datetime->getTimestamp(),
-                'nanos' => 1000 * $datetime->format('u'),
-            ]
-        );
     }
 }
