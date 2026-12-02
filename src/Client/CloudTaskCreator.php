@@ -6,6 +6,7 @@ use Google\ApiCore\ApiException;
 use Google\Cloud\Tasks\V2\Client\CloudTasksClient;
 use Google\Rpc\Code;
 use Ingenerator\CloudTasksWrapper\TaskTypeConfigProvider;
+use Ingenerator\PHPUtils\DateTime\Clock\RealtimeClock;
 use Psr\Log\LoggerInterface;
 
 final class CloudTaskCreator implements TaskCreator
@@ -16,7 +17,7 @@ final class CloudTaskCreator implements TaskCreator
         CloudTasksClient|CloudTasksClientInterface $client,
         private readonly TaskTypeConfigProvider $task_config,
         private readonly LoggerInterface $logger,
-        private readonly TaskFactory $task_factory = new TaskFactory(),
+        private readonly TaskFactory $task_factory = new TaskFactory(new RealtimeClock()),
     ) {
         $this->client = $client instanceof CloudTasksClientInterface
             ? $client

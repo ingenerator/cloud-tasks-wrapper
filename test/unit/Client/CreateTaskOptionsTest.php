@@ -167,7 +167,6 @@ final class CreateTaskOptionsTest extends TestCase
     public static function provider_with_headers_options(): Iterator
     {
         $schedule_send_after = new DateTimeImmutable('2020-12-07 11:03:02.3082');
-        $create_time = new DateTimeImmutable('2020-12-07 11:02:00');
         $throttle_interval = new DateInterval('PT5M');
 
         yield 'all defaults' => [
@@ -201,7 +200,6 @@ final class CreateTaskOptionsTest extends TestCase
                 'task_id_from' => null,
                 'task_id_hash_options' => false,
                 'throw_on_duplicate' => false,
-                '_create_time' => $create_time,
             ],
             ['X-existing' => 'new', 'X-added' => 'yes'],
             [
@@ -232,7 +230,6 @@ final class CreateTaskOptionsTest extends TestCase
                 'task_id_from' => 'app-task-id',
                 'task_id_hash_options' => true,
                 'throw_on_duplicate' => false,
-                '_create_time' => $create_time,
             ],
             ['X-existing' => 'new', 'X-added' => 'yes'],
             [
@@ -269,15 +266,10 @@ final class CreateTaskOptionsTest extends TestCase
 
         $this->assertSame(
             $expected_options,
-            array_diff_key($with_headers->getRawOptions(), ['_create_time' => true]),
+            $with_headers->getRawOptions(),
             'Should create new object with expected raw options',
         );
 
-        $this->assertSame(
-            $subject->getRawOptions()['_create_time'] ?? null,
-            $with_headers->getRawOptions()['_create_time'] ?? null,
-            'Clone should have same _create_time',
-        );
         $this->assertSame($subject->throttle_delay_secs, $with_headers->throttle_delay_secs);
     }
 

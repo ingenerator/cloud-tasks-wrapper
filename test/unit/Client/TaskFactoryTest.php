@@ -13,7 +13,7 @@ use Ingenerator\CloudTasksWrapper\Client\CreateTaskOptions;
 use Ingenerator\CloudTasksWrapper\Client\TaskFactory;
 use Ingenerator\CloudTasksWrapper\TaskTypeConfig;
 use Ingenerator\CloudTasksWrapper\TestHelpers\TaskTypeConfigStub;
-use Ingenerator\PHPUtils\DateTime\DateTimeImmutableFactory;
+use Ingenerator\PHPUtils\DateTime\Clock\StoppedMockClock;
 use Iterator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -145,15 +145,15 @@ final class TaskFactoryTest extends TestCase
         string $expect_at,
         string $expect_id_from,
     ): void {
-        $task = $this->newSubject()->createTask(
-            $this->taskTypeConfig(queue: self::QUEUE_DEV_EUROPE_MY_QUEUE),
-            new CreateTaskOptions(
-                throttle_interval: new DateInterval('PT5M'),
-                throttle_delay_secs: $delay_secs,
-                task_id_from: 'app-task-id',
-                _create_time: new DateTimeImmutable($create_at),
-            ),
-        );
+        $task = $this->newSubject(now: new DateTimeImmutable($create_at))
+            ->createTask(
+                $this->taskTypeConfig(queue: self::QUEUE_DEV_EUROPE_MY_QUEUE),
+                new CreateTaskOptions(
+                    throttle_interval: new DateInterval('PT5M'),
+                    throttle_delay_secs: $delay_secs,
+                    task_id_from: 'app-task-id',
+                ),
+            );
 
         $expected_at = new DateTimeImmutable($expect_at);
         $this->assertHasScheduleTime($expected_at, $task);
@@ -161,26 +161,6 @@ final class TaskFactoryTest extends TestCase
             'projects/dev/locations/europe/queues/my-queue/tasks/'.hash('sha256', $expect_id_from),
             $task->getName(),
         );
-    }
-
-    public function testItUsesCurrentTimeWhenThrottlingWithoutExplicitCreateTime(): void
-    {
-        $created_at = new DateTimeImmutable();
-        $options = new CreateTaskOptions(
-            throttle_interval: new DateInterval('PT1H'),
-            throttle_delay_secs: 60,
-            task_id_from: 'anything',
-        );
-        $task = $this->newSubject()->createTask($this->taskTypeConfig(), $options);
-
-        $this->assertTrue($task->hasScheduleTime(), 'Task should have a schedule time');
-        $schedule_time = $task->getScheduleTime();
-        $this->assertInstanceOf(Timestamp::class, $schedule_time);
-        $scheduled_at = DateTimeImmutableFactory::atMicrotime(
-            ((int) $schedule_time->getSeconds()) + ($schedule_time->getNanos() / 1_000_000_000),
-        );
-        // If real time is right at the end of bucketing window, the event will fire as little as 60 seconds in the future
-        $this->assertGreaterThan($created_at->modify('+59 seconds'), $scheduled_at);
     }
 
     public function testItPreservesFractionalScheduleTime(): void
@@ -223,8 +203,10 @@ final class TaskFactoryTest extends TestCase
         )->getConfig('test-task');
     }
 
-    private function newSubject(): TaskFactory
+    private function newSubject(string|DateTimeImmutable $now = new DateTimeImmutable()): TaskFactory
     {
-        return new TaskFactory();
+        return new TaskFactory(
+            clock: StoppedMockClock::at($now),
+        );
     }
 }

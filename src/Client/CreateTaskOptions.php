@@ -12,7 +12,6 @@ use function str_contains;
 /**
  * @phpstan-type TBodyArray array{json: mixed}|array{form: array<string, mixed>}
  * @phpstan-type TPartialCreateTaskOptions array{
- *   _create_time?: DateTimeImmutable,
  *   custom_handler_url?: string|null,
  *   throw_on_duplicate?: bool,
  *   throttle_delay_secs?: int|null,
@@ -74,7 +73,6 @@ final readonly class CreateTaskOptions
      *                                 then it's expected that you may get an `ALREADY_EXISTS` error when a task is deduplicated. Often
      *                                 this can be silently ignored by your app (if you just care it ran once) - set this flag to FALSE
      *                                 to have the wrapper swallow that error.
-     * @param DateTimeImmutable $_create_time time the object was created (mostly to provide consistent / testable time-based behaviour)
      */
     public function __construct(
         // Task scheduling options
@@ -93,9 +91,6 @@ final readonly class CreateTaskOptions
         public ?string $task_id_from = null,
         public bool $task_id_hash_options = false,
         public bool $throw_on_duplicate = true,
-
-        // Internal / testing params
-        public DateTimeImmutable $_create_time = new DateTimeImmutable(),
     ) {
         $this->_raw_options = get_defined_vars();
 
