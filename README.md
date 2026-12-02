@@ -4,19 +4,6 @@ cloud-tasks-wrapper provides a higher-level interface for dispatching and proces
 
 # Installing cloud-tasks-wrapper
 
-This isn't in packagist yet : you'll need to add our package repository to your composer.json:
-
-```json
-{
-  "repositories": [
-    {
-      "type": "composer",
-      "url": "https://php-packages.ingenerator.com"
-    }
-  ]
-}
-```
-
 `$> composer require ingenerator/cloud-tasks-wrapper`
 
 # Functionality included
