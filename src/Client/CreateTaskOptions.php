@@ -139,22 +139,6 @@ final readonly class CreateTaskOptions
     }
 
     /**
-     * @return array<string, string>
-     */
-    public function getHeaders(): array
-    {
-        return $this->headers;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    public function getQuery(): array
-    {
-        return $this->query;
-    }
-
-    /**
      * @return TPartialCreateTaskOptions
      */
     public function getRawOptions(): array
@@ -163,16 +147,11 @@ final readonly class CreateTaskOptions
     }
 
     /**
-     * @phpstan-assert-if-true non-empty-array<string,mixed> $this->getQuery()
+     * @phpstan-assert-if-true non-empty-array<string,mixed> $this->query
      */
     public function hasQuery(): bool
     {
         return $this->query !== [];
-    }
-
-    public function shouldThrowOnDuplicate(): bool
-    {
-        return $this->throw_on_duplicate;
     }
 
     /**

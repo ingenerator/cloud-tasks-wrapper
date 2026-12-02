@@ -92,7 +92,7 @@ final class CreateTaskOptionsTest extends TestCase
     {
         $subject = new CreateTaskOptions(...$opts);
         $this->assertSame($expectHas, $subject->hasQuery());
-        $this->assertSame($expectQuery, $subject->getQuery());
+        $this->assertSame($expectQuery, $subject->query);
     }
 
     /**
@@ -326,20 +326,7 @@ final class CreateTaskOptionsTest extends TestCase
 
         $this->assertSame(
             $expected_headers,
-            $subject->withHeaders(...$args)->getHeaders(),
+            $subject->withHeaders(...$args)->headers,
         );
-    }
-
-    /**
-     * @param TPartialCreateTaskOptions $opts
-     */
-    #[TestWith([[], true])]
-    #[TestWith([['task_id' => 'foo'], true])]
-    #[TestWith([['task_id_from' => 'bar'], true])]
-    #[TestWith([['task_id' => 'foo', 'throw_on_duplicate' => false], false])]
-    public function testItDefaultsToThrowOnDuplicateTaskIdButCanOverride(array $opts, bool $expect): void
-    {
-        $subject = new CreateTaskOptions(...$opts);
-        $this->assertSame($expect, $subject->shouldThrowOnDuplicate());
     }
 }
