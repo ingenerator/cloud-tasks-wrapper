@@ -62,11 +62,6 @@ final class CreateTaskOptionsTest extends TestCase
             ['throttle_interval' => new DateInterval('PT5M')],
             'task_id_from',
         ];
-        yield [
-            // Can't specify throttle_delay_secs without throttle_interval
-            ['throttle_delay_secs' => 30],
-            'throttle_delay_secs',
-        ];
     }
 
     /**
@@ -137,11 +132,6 @@ final class CreateTaskOptionsTest extends TestCase
     {
         yield 'default delay' => [[], 60];
 
-        yield 'explicit null delay' => [
-            ['throttle_delay_secs' => null],
-            60,
-        ];
-
         yield 'zero delay' => [
             [
                 'throttle_interval' => new DateInterval('PT1M'),
@@ -175,7 +165,7 @@ final class CreateTaskOptionsTest extends TestCase
             [
                 'schedule_send_after' => null,
                 'throttle_interval' => null,
-                'throttle_delay_secs' => null,
+                'throttle_delay_secs' => 60,
                 'custom_handler_url' => null,
                 'query' => [],
                 'headers' => ['X-added' => 'yes'],
@@ -191,7 +181,7 @@ final class CreateTaskOptionsTest extends TestCase
             [
                 'schedule_send_after' => $schedule_send_after,
                 'throttle_interval' => null,
-                'throttle_delay_secs' => null,
+                'throttle_delay_secs' => 60,
                 'custom_handler_url' => 'https://example.test/task-handler',
                 'query' => ['foo' => 'bar'],
                 'headers' => ['X-existing' => 'old', 'X-retained' => 'same'],
@@ -205,7 +195,7 @@ final class CreateTaskOptionsTest extends TestCase
             [
                 'schedule_send_after' => $schedule_send_after,
                 'throttle_interval' => null,
-                'throttle_delay_secs' => null,
+                'throttle_delay_secs' => 60,
                 'custom_handler_url' => 'https://example.test/task-handler',
                 'query' => ['foo' => 'bar'],
                 'headers' => ['X-existing' => 'new', 'X-retained' => 'same', 'X-added' => 'yes'],

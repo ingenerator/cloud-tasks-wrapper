@@ -14,7 +14,7 @@ use function str_contains;
  * @phpstan-type TPartialCreateTaskOptions array{
  *   custom_handler_url?: string|null,
  *   throw_on_duplicate?: bool,
- *   throttle_delay_secs?: int|null,
+ *   throttle_delay_secs?: int,
  *   throttle_interval?: DateInterval|null,
  *   query?: array<string, mixed>,
  *   headers?: array<string, string>,
@@ -27,9 +27,6 @@ use function str_contains;
  */
 final readonly class CreateTaskOptions
 {
-
-    public int $throttle_delay_secs;
-
     /**
      * Create an instance.
      *
@@ -43,8 +40,8 @@ final readonly class CreateTaskOptions
      *                                         Use this where e.g. you want to queue a task on high-frequency changes but dedupe / group the
      *                                         executions together once the data for a given record has settled in some way. See main docs for
      *                                         details on usage.
-     * @param ?int $throttle_delay_secs Number of seconds to delay execution after the end of a throttling window.
-     *                                  Note this internally defaults to 60 seconds if throttling is requested.
+     * @param int $throttle_delay_secs Number of seconds to delay execution after the end of a throttling window.
+     *                                  Note this is only relevant in conjunction with throttle_interval.
      * @param ?string $custom_handler_url optionally specify a complete URL the task should be sent to, otherwise this will come from the TaskTypeConfig
      * @param array<string,mixed> $query optionally add GET parameters to the handler URL
      * @param array<string, string> $headers Extra headers to send with the HTTP request to the task handler.
@@ -74,7 +71,7 @@ final readonly class CreateTaskOptions
         // Task scheduling options
         public ?DateTimeImmutable $schedule_send_after = null,
         public ?DateInterval $throttle_interval = null,
-        ?int $throttle_delay_secs = null,
+        public int $throttle_delay_secs = 60,
 
         // Task HTTP request properties
         public ?string $custom_handler_url = null,
@@ -104,12 +101,6 @@ final readonly class CreateTaskOptions
                 'Cannot set a query if your custom_handler_url already includes a querystring'
             );
         }
-
-        if ($throttle_delay_secs !== null && !$this->throttle_interval) {
-            // Only matters if they set it explicitly so we check $options not the property which has a default
-            throw new InvalidArgumentException('Cannot use throttle_delay_secs without throttle_interval');
-        }
-        $this->throttle_delay_secs = $throttle_delay_secs ?? 60;
 
         if ($this->throttle_interval instanceof DateInterval) {
             if ($this->schedule_send_after instanceof DateTimeImmutable) {
