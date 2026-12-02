@@ -266,7 +266,7 @@ final class CreateTaskOptionsTest extends TestCase
 
         $this->assertSame(
             $expected_options,
-            $with_headers->getRawOptions(),
+            (array) $with_headers,
             'Should create new object with expected raw options',
         );
 

@@ -27,10 +27,6 @@ use function str_contains;
  */
 final readonly class CreateTaskOptions
 {
-    /**
-     * @var TPartialCreateTaskOptions
-     */
-    private array $_raw_options;
 
     public int $throttle_delay_secs;
 
@@ -92,8 +88,6 @@ final readonly class CreateTaskOptions
         public bool $task_id_hash_options = false,
         public bool $throw_on_duplicate = true,
     ) {
-        $this->_raw_options = get_defined_vars();
-
         if (is_array($body)) {
             $this->validateBodyOption($body);
         }
@@ -139,14 +133,6 @@ final readonly class CreateTaskOptions
     }
 
     /**
-     * @return TPartialCreateTaskOptions
-     */
-    public function getRawOptions(): array
-    {
-        return $this->_raw_options;
-    }
-
-    /**
      * @phpstan-assert-if-true non-empty-array<string,mixed> $this->query
      */
     public function hasQuery(): bool
@@ -159,9 +145,9 @@ final readonly class CreateTaskOptions
      */
     public function withHeaders(array $headers, bool $merge = true): CreateTaskOptions
     {
-        $options = $this->getRawOptions();
+        $options = (array) $this;
         $options['headers'] = $merge
-          ? [...($options['headers'] ?? []), ...$headers]
+          ? [...$options['headers'], ...$headers]
           : $headers;
 
         return new self(...$options);

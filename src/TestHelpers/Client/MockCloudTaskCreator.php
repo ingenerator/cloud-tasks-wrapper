@@ -38,7 +38,7 @@ final class MockCloudTaskCreator implements TaskCreator
         $this->calls[] = [
             'task_type' => $task_type,
             /* @phpstan-ignore argument.type (need to refactor CreateTaskOptions API) */
-            'options' => $this->convertOptionsToScalars($options->getRawOptions()),
+            'options' => $this->convertOptionsToScalars((array) $options),
         ];
 
         if ($this->will_throw instanceof Throwable) {
