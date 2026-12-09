@@ -26,6 +26,7 @@
         "guzzlehttp/psr7": "^3.5",
         "php-cs-fixer/shim": "3.95.32",
         "phpunit/phpunit": "^13.4",
+        "phpstan/phpstan": "2.3.7",
         "rector/rector": "2.8.5"
     },
     "repositories": [
