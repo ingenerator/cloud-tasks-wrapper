@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Ingenerator\CloudTasksWrapper\Client;
 
-use DateInterval;
 use DateTimeImmutable;
 use Google\Cloud\Tasks\V2\HttpMethod;
 use Google\Cloud\Tasks\V2\HttpRequest;
@@ -13,9 +12,6 @@ use Google\Cloud\Tasks\V2\Task;
 use Google\Protobuf\Timestamp;
 use Ingenerator\CloudTasksWrapper\TaskTypeConfig;
 use Ingenerator\PHPUtils\DateTime\Clock\RealtimeClock;
-use Ingenerator\PHPUtils\DateTime\DateTimeImmutableFactory;
-
-use function ceil;
 
 /**
  * @internal
@@ -29,14 +25,10 @@ final class TaskFactory
 
     public function createTask(TaskTypeConfig $task_type, CreateTaskOptions $options): Task
     {
-        if (is_array($options->body)) {
-            $options = $options->withBodyEncoded();
-        }
-        $options = $this->scheduleThrottledExecution($options);
-
-        if ($options->shouldCalculateTaskId()) {
-            $options = $options->withTaskIdCalculated();
-        }
+        $options = $options
+            ->withBodyEncoded()
+            ->withThrottlingScheduled($this->clock->getDateTime())
+            ->withTaskIdCalculated();
 
         // Note passing the array values through array_filter first - protobuf internally differentiates
         // between a field that is not present / undefined vs one that is explicitly set to null
@@ -59,40 +51,6 @@ final class TaskFactory
                 'schedule_time' => $this->toTimestampOrNull($options->schedule_send_after),
             ]
         ));
-    }
-
-    private function scheduleThrottledExecution(CreateTaskOptions $options): CreateTaskOptions
-    {
-        if (!$options->throttle_interval instanceof DateInterval) {
-            return $options;
-        }
-
-        $now = $this->clock->getDateTime();
-
-        // Round up the current time to the end of the next bucketing window.
-        // E.g. a task executed at 11:03:30 with a `PT5M` interval will be rounded up to 11:05:00.
-        $bucket_seconds = $this->calculateIntervalSeconds($options->throttle_interval);
-        $bucket_ends_ts = (int) ($bucket_seconds * ceil($now->format('U.u') / $bucket_seconds));
-
-        // Then add the throttle delay to get the time the task should actually run.
-        // So e.g. with the default 60 second delay, our 11:03:30 task will run at 11:06:00.
-        // The delay just needs to be long enough to guarantee that anything that created a task at 11:04:59.999999 will
-        // have completed / committed any work-in-progress by the time the deferred task is executed.
-        $schedule_send_after = DateTimeImmutableFactory::atUnixSeconds($bucket_ends_ts + $options->throttle_delay_secs);
-
-        return $options->withOptions([
-            'schedule_send_after' => $schedule_send_after,
-            'task_id_from' => $options->task_id_from.'@'.$schedule_send_after->format('U.u'),
-            'throttle_interval' => null,
-        ]);
-    }
-
-    private function calculateIntervalSeconds(DateInterval $interval): int
-    {
-        $start = new DateTimeImmutable();
-        $end = $start->add($interval);
-
-        return $end->getTimestamp() - $start->getTimestamp();
     }
 
     private function buildTaskName(string $queue_path, CreateTaskOptions $options): ?string

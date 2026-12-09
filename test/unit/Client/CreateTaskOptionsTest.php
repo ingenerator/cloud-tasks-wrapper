@@ -353,6 +353,61 @@ final class CreateTaskOptionsTest extends TestCase
         ];
     }
 
+    #[TestWith(['2020-12-07 11:03:02.3082', 60, '2020-12-07T11:06:00.0000', 'app-task-id@1607339160.000000'])]
+    #[TestWith(['2020-12-07 11:04:59.9999', 60, '2020-12-07T11:06:00.0000', 'app-task-id@1607339160.000000'])]
+    #[TestWith(['2020-12-07 11:05:00.0001', 60, '2020-12-07T11:11:00.0000', 'app-task-id@1607339460.000000'])]
+    #[TestWith(['2020-12-07 11:05:00.0001', 30, '2020-12-07T11:10:30.0000', 'app-task-id@1607339430.000000'])]
+    #[TestWith(['2020-12-07 11:03:02.3082', 0, '2020-12-07 11:05:00', 'app-task-id@1607339100.000000'])]
+    #[TestWith(['2020-12-07 11:05:00.0000', 0, '2020-12-07 11:05:00', 'app-task-id@1607339100.000000'])]
+    public function testWithThrottlingScheduledPreservesOtherOptionsAndDoesNotMutateOriginal(
+        string $create_at,
+        int $delay_secs,
+        string $expect_at,
+        string $expect_id_from,
+    ): void {
+        $subject = new CreateTaskOptions(
+            throttle_interval: new DateInterval('PT5M'),
+            throttle_delay_secs: $delay_secs,
+            query: ['foo' => 'bar'],
+            headers: ['X-example' => 'value'],
+            task_id_from: 'app-task-id',
+        );
+
+        $scheduled = $subject->withThrottlingScheduled(new DateTimeImmutable($create_at));
+        $this->assertNotSame($subject, $scheduled);
+        $this->assertSame(
+            [
+                'schedule_send_after' => new DateTimeImmutable($expect_at)->format('U.u'),
+                'task_id_from' => $expect_id_from,
+                'throttle_interval' => null,
+                'throttle_delay_secs' => $delay_secs,
+                'query' => ['foo' => 'bar'],
+                'headers' => ['X-example' => 'value'],
+            ],
+            [
+                'schedule_send_after' => $scheduled->schedule_send_after?->format('U.u'),
+                'task_id_from' => $scheduled->task_id_from,
+                'throttle_interval' => $scheduled->throttle_interval,
+                'throttle_delay_secs' => $scheduled->throttle_delay_secs,
+                'query' => $scheduled->query,
+                'headers' => $scheduled->headers,
+            ],
+        );
+    }
+
+    public function testWithThrottlingScheduledReturnsSameInstanceWithoutInterval(): void
+    {
+        $subject = new CreateTaskOptions(
+            schedule_send_after: new DateTimeImmutable('2020-12-07 11:03:02'),
+            task_id: 'explicit-id',
+        );
+
+        $this->assertSame(
+            $subject,
+            $subject->withThrottlingScheduled(new DateTimeImmutable('2020-12-07 11:04:00')),
+        );
+    }
+
     /**
      * @return Iterator<string, array{TPartialCreateTaskOptions, array<string, string>, TPartialCreateTaskOptions}>
      */

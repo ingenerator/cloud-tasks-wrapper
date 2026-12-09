@@ -4,11 +4,14 @@ namespace Ingenerator\CloudTasksWrapper\Client;
 
 use DateInterval;
 use DateTimeImmutable;
+use Ingenerator\PHPUtils\DateTime\DateIntervalUtils;
+use Ingenerator\PHPUtils\DateTime\DateTimeImmutableFactory;
 use Ingenerator\PHPUtils\StringEncoding\JSON;
 use InvalidArgumentException;
 
 use function array_key_exists;
 use function array_keys;
+use function ceil;
 use function hash;
 use function http_build_query;
 use function implode;
@@ -174,6 +177,30 @@ final readonly class CreateTaskOptions
             'task_id' => hash('sha256', $task_id_from),
             'task_id_from' => null,
             'task_id_hash_options' => false,
+        ]);
+    }
+
+    public function withThrottlingScheduled(DateTimeImmutable $now = new DateTimeImmutable()): CreateTaskOptions
+    {
+        if (!$this->throttle_interval instanceof DateInterval) {
+            return $this;
+        }
+
+        // Round up the current time to the end of the next bucketing window.
+        // E.g. a task executed at 11:03:30 with a `PT5M` interval will be rounded up to 11:05:00.
+        $bucket_seconds = DateIntervalUtils::toSeconds($this->throttle_interval);
+        $bucket_ends_ts = (int) ($bucket_seconds * ceil($now->format('U.u') / $bucket_seconds));
+
+        // Then add the throttle delay to get the time the task should actually run.
+        // So e.g. with the default 60 second delay, our 11:03:30 task will run at 11:06:00.
+        // The delay just needs to be long enough to guarantee that anything that created a task at 11:04:59.999999 will
+        // have completed / committed any work-in-progress by the time the deferred task is executed.
+        $schedule_send_after = DateTimeImmutableFactory::atUnixSeconds($bucket_ends_ts + $this->throttle_delay_secs);
+
+        return $this->withOptions([
+            'schedule_send_after' => $schedule_send_after,
+            'task_id_from' => $this->task_id_from.'@'.$schedule_send_after->format('U.u'),
+            'throttle_interval' => null,
         ]);
     }
 

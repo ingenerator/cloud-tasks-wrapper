@@ -83,10 +83,7 @@ final class TaskFactoryTest extends TestCase
     }
 
     #[TestWith(['2020-12-07 11:03:02.3082', 60, '2020-12-07T11:06:00.0000', 'app-task-id@1607339160.000000'])]
-    #[TestWith(['2020-12-07 11:04:59.9999', 60, '2020-12-07T11:06:00.0000', 'app-task-id@1607339160.000000'])]
-    #[TestWith(['2020-12-07 11:05:00.0001', 60, '2020-12-07T11:11:00.0000', 'app-task-id@1607339460.000000'])]
-    #[TestWith(['2020-12-07 11:05:00.0001', 30, '2020-12-07T11:10:30.0000', 'app-task-id@1607339430.000000'])]
-    public function testItSchedulesThrottledTasksAtTheEndOfTheWindow(
+    public function testItSchedulesThrottledTaskBeforeCalculatingItsId(
         string $create_at,
         int $delay_secs,
         string $expect_at,
@@ -102,8 +99,7 @@ final class TaskFactoryTest extends TestCase
                 ),
             );
 
-        $expected_at = new DateTimeImmutable($expect_at);
-        $this->assertHasScheduleTime($expected_at, $task);
+        $this->assertHasScheduleTime(new DateTimeImmutable($expect_at), $task);
         $this->assertSame(
             'projects/dev/locations/europe/queues/my-queue/tasks/'.hash('sha256', $expect_id_from),
             $task->getName(),
