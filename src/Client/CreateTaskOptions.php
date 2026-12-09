@@ -23,7 +23,7 @@ use function str_contains;
  * @phpstan-type TPartialCreateTaskOptions array{
  *   custom_handler_url?: string|null,
  *   throw_on_duplicate?: bool,
- *   throttle_delay_secs?: int,
+ *   throttle_delay_secs?: int|null,
  *   throttle_interval?: DateInterval|null,
  *   query?: array<string, mixed>,
  *   headers?: array<string, string>,
@@ -36,6 +36,8 @@ use function str_contains;
  */
 final readonly class CreateTaskOptions
 {
+    private const int DEFAULT_THROTTLE_DELAY_SECS = 60;
+
     /**
      * Create an instance.
      *
@@ -49,7 +51,7 @@ final readonly class CreateTaskOptions
      *                                         Use this where e.g. you want to queue a task on high-frequency changes but dedupe / group the
      *                                         executions together once the data for a given record has settled in some way. See main docs for
      *                                         details on usage.
-     * @param int $throttle_delay_secs Number of seconds to delay execution after the end of a throttling window.
+     * @param ?int $throttle_delay_secs Number of seconds to delay execution after the end of a throttling window.
      *                                  Note this is only relevant in conjunction with throttle_interval.
      * @param ?string $custom_handler_url optionally specify a complete URL the task should be sent to, otherwise this will come from the TaskTypeConfig
      * @param array<string,mixed> $query optionally add GET parameters to the handler URL
@@ -80,7 +82,7 @@ final readonly class CreateTaskOptions
         // Task scheduling options
         public ?DateTimeImmutable $schedule_send_after = null,
         public ?DateInterval $throttle_interval = null,
-        public int $throttle_delay_secs = 60,
+        public ?int $throttle_delay_secs = null,
 
         // Task HTTP request properties
         public ?string $custom_handler_url = null,
@@ -118,6 +120,8 @@ final readonly class CreateTaskOptions
             if (!$this->task_id_from) {
                 throw new InvalidArgumentException('Cannot set throttle_interval without task_id_from');
             }
+        } elseif ($this->throttle_delay_secs !== null) {
+            throw new InvalidArgumentException('Cannot use throttle_delay_secs without throttle_interval');
         }
     }
 
@@ -204,12 +208,13 @@ final readonly class CreateTaskOptions
         // So e.g. with the default 60 second delay, our 11:03:30 task will run at 11:06:00.
         // The delay just needs to be long enough to guarantee that anything that created a task at 11:04:59.999999 will
         // have completed / committed any work-in-progress by the time the deferred task is executed.
-        $schedule_send_after = DateTimeImmutableFactory::atUnixSeconds($bucket_ends_ts + $this->throttle_delay_secs);
+        $schedule_send_after = DateTimeImmutableFactory::atUnixSeconds($bucket_ends_ts + ($this->throttle_delay_secs ?? self::DEFAULT_THROTTLE_DELAY_SECS));
 
         return $this->withOptions([
             'schedule_send_after' => $schedule_send_after,
             'task_id_from' => $this->task_id_from.'@'.$schedule_send_after->format('U.u'),
             'throttle_interval' => null,
+            'throttle_delay_secs' => null,
         ]);
     }
 

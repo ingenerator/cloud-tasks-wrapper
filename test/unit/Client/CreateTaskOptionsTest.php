@@ -63,6 +63,12 @@ final class CreateTaskOptionsTest extends TestCase
             ['throttle_interval' => new DateInterval('PT5M')],
             'task_id_from',
         ];
+
+        yield [
+            // Can't specify throttle_delay_secs without throttle_interval
+            ['throttle_delay_secs' => 30],
+            'throttle_delay_secs',
+        ];
     }
 
     /**
@@ -371,7 +377,7 @@ final class CreateTaskOptionsTest extends TestCase
     #[DataProvider('provider_throttle_delay')]
     public function testThrottleDelayDefaultsToSixtySecondsAndPreservesExplicitValues(
         array $options,
-        int $expected_delay,
+        ?int $expected_delay,
     ): void {
         $subject = new CreateTaskOptions(...$options);
 
@@ -379,11 +385,11 @@ final class CreateTaskOptionsTest extends TestCase
     }
 
     /**
-     * @return Iterator<string, array{TPartialCreateTaskOptions, int}>
+     * @return Iterator<string, array{TPartialCreateTaskOptions, ?int}>
      */
     public static function provider_throttle_delay(): Iterator
     {
-        yield 'default delay' => [[], 60];
+        yield 'default delay' => [[], null];
 
         yield 'zero delay' => [
             [
@@ -431,7 +437,7 @@ final class CreateTaskOptionsTest extends TestCase
                 'schedule_send_after' => new DateTimeImmutable($expect_at)->format('U.u'),
                 'task_id_from' => $expect_id_from,
                 'throttle_interval' => null,
-                'throttle_delay_secs' => $delay_secs,
+                'throttle_delay_secs' => null,
                 'query' => ['foo' => 'bar'],
                 'headers' => ['X-example' => 'value'],
             ],
@@ -473,7 +479,7 @@ final class CreateTaskOptionsTest extends TestCase
             [
                 'schedule_send_after' => null,
                 'throttle_interval' => null,
-                'throttle_delay_secs' => 60,
+                'throttle_delay_secs' => null,
                 'custom_handler_url' => null,
                 'query' => [],
                 'headers' => ['X-added' => 'yes'],
@@ -489,7 +495,7 @@ final class CreateTaskOptionsTest extends TestCase
             [
                 'schedule_send_after' => $schedule_send_after,
                 'throttle_interval' => null,
-                'throttle_delay_secs' => 60,
+                'throttle_delay_secs' => null,
                 'custom_handler_url' => 'https://example.test/task-handler',
                 'query' => ['foo' => 'bar'],
                 'headers' => ['X-existing' => 'old', 'X-retained' => 'same'],
@@ -503,7 +509,7 @@ final class CreateTaskOptionsTest extends TestCase
             [
                 'schedule_send_after' => $schedule_send_after,
                 'throttle_interval' => null,
-                'throttle_delay_secs' => 60,
+                'throttle_delay_secs' => null,
                 'custom_handler_url' => 'https://example.test/task-handler',
                 'query' => ['foo' => 'bar'],
                 'headers' => ['X-existing' => 'new', 'X-retained' => 'same', 'X-added' => 'yes'],
@@ -639,7 +645,6 @@ final class CreateTaskOptionsTest extends TestCase
         yield 'empty overrides preserve every option' => [
             [
                 'schedule_send_after' => $schedule_send_after,
-                'throttle_delay_secs' => 30,
                 'custom_handler_url' => 'https://example.test/original',
                 'query' => ['original' => 'query'],
                 'headers' => ['X-Original' => 'value'],
@@ -651,7 +656,7 @@ final class CreateTaskOptionsTest extends TestCase
             [
                 'schedule_send_after' => $schedule_send_after,
                 'throttle_interval' => null,
-                'throttle_delay_secs' => 30,
+                'throttle_delay_secs' => null,
                 'custom_handler_url' => 'https://example.test/original',
                 'query' => ['original' => 'query'],
                 'headers' => ['X-Original' => 'value'],
@@ -666,7 +671,6 @@ final class CreateTaskOptionsTest extends TestCase
         yield 'overrides every option and replaces arrays' => [
             [
                 'schedule_send_after' => $schedule_send_after,
-                'throttle_delay_secs' => 17,
                 'custom_handler_url' => 'https://example.test/original',
                 'query' => ['original' => 'query'],
                 'headers' => ['X-Original' => 'value'],
@@ -704,7 +708,6 @@ final class CreateTaskOptionsTest extends TestCase
         yield 'overrides reset options to null false zero and empty arrays' => [
             [
                 'schedule_send_after' => $schedule_send_after,
-                'throttle_delay_secs' => 30,
                 'custom_handler_url' => 'https://example.test/original',
                 'query' => ['original' => 'query'],
                 'headers' => ['X-Original' => 'value'],
@@ -715,7 +718,7 @@ final class CreateTaskOptionsTest extends TestCase
             [
                 'schedule_send_after' => null,
                 'throttle_interval' => null,
-                'throttle_delay_secs' => 0,
+                'throttle_delay_secs' => null,
                 'custom_handler_url' => null,
                 'query' => [],
                 'headers' => [],
@@ -728,7 +731,7 @@ final class CreateTaskOptionsTest extends TestCase
             [
                 'schedule_send_after' => null,
                 'throttle_interval' => null,
-                'throttle_delay_secs' => 0,
+                'throttle_delay_secs' => null,
                 'custom_handler_url' => null,
                 'query' => [],
                 'headers' => [],
@@ -749,14 +752,14 @@ final class CreateTaskOptionsTest extends TestCase
             ],
             [
                 'throttle_interval' => null,
-                'throttle_delay_secs' => 0,
+                'throttle_delay_secs' => null,
                 'task_id_from' => null,
                 'task_id_hash_options' => false,
             ],
             [
                 'schedule_send_after' => null,
                 'throttle_interval' => null,
-                'throttle_delay_secs' => 0,
+                'throttle_delay_secs' => null,
                 'custom_handler_url' => null,
                 'query' => [],
                 'headers' => [],
