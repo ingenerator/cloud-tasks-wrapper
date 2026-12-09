@@ -70,16 +70,8 @@ final class TaskFactoryTest extends TestCase
     #[TestWith([['task_id_from' => 'some application string'], 'projects/dev/locations/europe/queues/my-queue/tasks/4b8c4feeb019bce54dc03b087553ae8d5066115ccf5221a1dca26a8fdec9c50e'])]
     #[TestWith([['task_id_hash_options' => true, 'query' => ['foo' => 'bar']], 'projects/dev/locations/europe/queues/my-queue/tasks/3df72e8aa366b11673ef39afe363cd090d6b60b55b274b236752b6decad590be'])]
     #[TestWith([['task_id_from' => 'app-type', 'task_id_hash_options' => true], 'projects/dev/locations/europe/queues/my-queue/tasks/a81b205ac8b60d502d0c32271be3c131380384a10700f7b469f84d8e6bdf3f8e'])]
-    #[TestWith([['task_id_from' => 'app-type', 'task_id_hash_options' => true, 'query' => ['foo' => 'bar']], 'projects/dev/locations/europe/queues/my-queue/tasks/59c9944a18e175c30831ce9b7ded47bc48aba09f8b0e920f21c44d7e72b6b2fe'])]
-    #[TestWith([['task_id_from' => 'app-type', 'task_id_hash_options' => true, 'headers' => ['X-foo' => 'bar']], 'projects/dev/locations/europe/queues/my-queue/tasks/8dbbc54179cb185b6ff25c4765403adea4692aa35f69594af1ab3b254e3dcd15'])]
-    #[TestWith([['task_id_from' => 'app-type', 'task_id_hash_options' => true, 'schedule_send_after' => '2020-09-04 00:00:00 +01:00'], 'projects/dev/locations/europe/queues/my-queue/tasks/90372598891aabbb05ea2461ff3164aba8fd7e9de42d9c9f5418309cb9a015dc'])]
-    public function testItBuildsTaskNameFromExplicitIdOrHashableValue(array $opts, string $expect): void
+    public function testItBuildsTaskNameFromExplicitIdOrNone(array $opts, string $expect): void
     {
-        if (isset($opts['schedule_send_after'])) {
-            $this->assertIsString($opts['schedule_send_after']);
-            $opts['schedule_send_after'] = new DateTimeImmutable($opts['schedule_send_after']);
-        }
-
         $task = $this
             ->newSubject()
             ->createTask(

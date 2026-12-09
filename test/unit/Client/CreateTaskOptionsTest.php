@@ -202,6 +202,119 @@ final class CreateTaskOptionsTest extends TestCase
     }
 
     /**
+     * @return Iterator<string, array{TPartialCreateTaskOptions, string|null, bool}>
+     */
+    public static function provider_task_id_calculation(): Iterator
+    {
+        yield 'task ID from source string' => [
+            ['task_id_from' => 'some application string'],
+            '4b8c4feeb019bce54dc03b087553ae8d5066115ccf5221a1dca26a8fdec9c50e',
+            true,
+        ];
+
+        yield 'task ID from hash options without source string' => [
+            ['task_id_hash_options' => true, 'query' => ['foo' => 'bar']],
+            '3df72e8aa366b11673ef39afe363cd090d6b60b55b274b236752b6decad590be',
+            true,
+        ];
+
+        yield 'task ID from source and hash options' => [
+            ['task_id_from' => 'app-type', 'task_id_hash_options' => true],
+            'a81b205ac8b60d502d0c32271be3c131380384a10700f7b469f84d8e6bdf3f8e',
+            true,
+        ];
+
+        yield 'task ID from source, query and hash options' => [
+            ['task_id_from' => 'app-type', 'task_id_hash_options' => true, 'query' => ['foo' => 'bar']],
+            '59c9944a18e175c30831ce9b7ded47bc48aba09f8b0e920f21c44d7e72b6b2fe',
+            true,
+        ];
+
+        yield 'task ID from source, headers and hash options' => [
+            ['task_id_from' => 'app-type', 'task_id_hash_options' => true, 'headers' => ['X-foo' => 'bar']],
+            '8dbbc54179cb185b6ff25c4765403adea4692aa35f69594af1ab3b254e3dcd15',
+            true,
+        ];
+
+        yield 'task ID from source, schedule and hash options' => [
+            [
+                'task_id_from' => 'app-type',
+                'task_id_hash_options' => true,
+                'schedule_send_after' => new DateTimeImmutable('2020-09-04 00:00:00 +01:00'),
+            ],
+            '90372598891aabbb05ea2461ff3164aba8fd7e9de42d9c9f5418309cb9a015dc',
+            true,
+        ];
+
+        yield 'no source or options to hash' => [
+            ['task_id_hash_options' => true],
+            null,
+            false,
+        ];
+
+        yield 'empty source string' => [
+            ['task_id_from' => ''],
+            null,
+            false,
+        ];
+
+        yield 'zero source string' => [
+            ['task_id_from' => '0'],
+            '5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9',
+            true,
+        ];
+    }
+
+    /**
+     * @param TPartialCreateTaskOptions $options
+     */
+    #[DataProvider('provider_task_id_calculation')]
+    public function testWithTaskIdCalculatedPreservesOptionsAndDoesNotMutateOriginal(
+        array $options,
+        ?string $expected_task_id,
+        bool $expect_new_instance,
+    ): void {
+        $subject = new CreateTaskOptions(...$options);
+
+        $calculated = $subject->withTaskIdCalculated();
+
+        $this->assertSame($expect_new_instance, $subject !== $calculated);
+        $this->assertSame(
+            [
+                'task_id' => $expected_task_id,
+                'task_id_from' => $expect_new_instance ? null : $subject->task_id_from,
+                'task_id_hash_options' => $expect_new_instance ? false : $subject->task_id_hash_options,
+                'query' => $options['query'] ?? [],
+                'headers' => $options['headers'] ?? [],
+                'schedule_send_after' => $options['schedule_send_after'] ?? null,
+            ],
+            [
+                'task_id' => $calculated->task_id,
+                'task_id_from' => $calculated->task_id_from,
+                'task_id_hash_options' => $calculated->task_id_hash_options,
+                'query' => $calculated->query,
+                'headers' => $calculated->headers,
+                'schedule_send_after' => $calculated->schedule_send_after,
+            ],
+        );
+    }
+
+    /**
+     * @param TPartialCreateTaskOptions $options
+     */
+    #[TestWith([[], false])]
+    #[TestWith([['task_id' => 'explicit-id'], false])]
+    #[TestWith([['task_id_from' => 'app-id'], true])]
+    #[TestWith([['task_id_from' => ''], true])]
+    #[TestWith([['task_id_hash_options' => true], true])]
+    public function testShouldCalculateTaskId(
+        array $options,
+        bool $expected,
+    ): void {
+        $this->assertSame($expected, new CreateTaskOptions(...$options)->shouldCalculateTaskId());
+    }
+
+    /**
      * @param TPartialCreateTaskOptions $options
      */
     #[DataProvider('provider_throttle_delay')]

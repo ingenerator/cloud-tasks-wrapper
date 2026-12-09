@@ -9,6 +9,7 @@ use InvalidArgumentException;
 
 use function array_key_exists;
 use function array_keys;
+use function hash;
 use function http_build_query;
 use function implode;
 use function str_contains;
@@ -133,6 +134,47 @@ final readonly class CreateTaskOptions
     public function hasQuery(): bool
     {
         return $this->query !== [];
+    }
+
+    public function shouldCalculateTaskId(): bool
+    {
+        return $this->task_id_from !== null || $this->task_id_hash_options;
+    }
+
+    public function withTaskIdCalculated(): CreateTaskOptions
+    {
+        if (!$this->shouldCalculateTaskId()) {
+            return $this;
+        }
+
+        $task_id_from = $this->task_id_from ?? '';
+        if ($this->task_id_hash_options) {
+            $parts = [];
+
+            if ($this->schedule_send_after instanceof DateTimeImmutable) {
+                $parts[] = '@'.$this->schedule_send_after->format('U.u');
+            }
+
+            if ($this->query !== []) {
+                $parts[] = '?'.http_build_query($this->query);
+            }
+
+            if ($this->headers !== []) {
+                $parts[] = JSON::encode($this->headers);
+            }
+
+            $task_id_from .= implode('', $parts);
+        }
+
+        if ($task_id_from === '') {
+            return $this;
+        }
+
+        return $this->withOptions([
+            'task_id' => hash('sha256', $task_id_from),
+            'task_id_from' => null,
+            'task_id_hash_options' => false,
+        ]);
     }
 
     public function withBodyEncoded(): CreateTaskOptions

@@ -14,12 +14,8 @@ use Google\Protobuf\Timestamp;
 use Ingenerator\CloudTasksWrapper\TaskTypeConfig;
 use Ingenerator\PHPUtils\DateTime\Clock\RealtimeClock;
 use Ingenerator\PHPUtils\DateTime\DateTimeImmutableFactory;
-use Ingenerator\PHPUtils\StringEncoding\JSON;
 
 use function ceil;
-use function hash;
-use function http_build_query;
-use function implode;
 
 /**
  * @internal
@@ -38,8 +34,8 @@ final class TaskFactory
         }
         $options = $this->scheduleThrottledExecution($options);
 
-        if ($options->task_id_hash_options) {
-            $options = $this->appendOptionsToTaskIdFrom($options);
+        if ($options->shouldCalculateTaskId()) {
+            $options = $options->withTaskIdCalculated();
         }
 
         // Note passing the array values through array_filter first - protobuf internally differentiates
@@ -99,38 +95,13 @@ final class TaskFactory
         return $end->getTimestamp() - $start->getTimestamp();
     }
 
-    private function appendOptionsToTaskIdFrom(CreateTaskOptions $options): CreateTaskOptions
-    {
-        $parts = [];
-
-        if ($options->schedule_send_after instanceof DateTimeImmutable) {
-            $parts[] = '@'.$options->schedule_send_after->format('U.u');
-        }
-
-        if ($options->query !== []) {
-            $parts[] = '?'.http_build_query($options->query);
-        }
-
-        if ($options->headers !== []) {
-            $parts[] = JSON::encode($options->headers);
-        }
-
-        return $options->withOptions([
-            'task_id_from' => $options->task_id_from.implode('', $parts),
-        ]);
-    }
-
     private function buildTaskName(string $queue_path, CreateTaskOptions $options): ?string
     {
-        if ($options->task_id_from) {
-            $id = hash('sha256', $options->task_id_from);
-        } elseif ($options->task_id) {
-            $id = $options->task_id;
-        } else {
+        if (!$options->task_id) {
             return null;
         }
 
-        return $queue_path.'/tasks/'.$id;
+        return $queue_path.'/tasks/'.$options->task_id;
     }
 
     private function oidcTokenUnlessAnonymous(string $email, ?string $custom_audience): ?OidcToken
