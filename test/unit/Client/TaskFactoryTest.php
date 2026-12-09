@@ -14,8 +14,6 @@ use Ingenerator\CloudTasksWrapper\Client\TaskFactory;
 use Ingenerator\CloudTasksWrapper\TaskTypeConfig;
 use Ingenerator\CloudTasksWrapper\TestHelpers\TaskTypeConfigStub;
 use Ingenerator\PHPUtils\DateTime\Clock\StoppedMockClock;
-use Iterator;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
@@ -33,77 +31,34 @@ final class TaskFactoryTest extends TestCase
         'name' => 'my-queue',
     ];
 
-    /**
-     * @return Iterator<string, array{TPartialCreateTaskOptions, array<string, string>, string}>
-     */
-    public static function provider_body_encoding(): Iterator
+    public function testItEncodesBodyBeforeIncludingHeadersInHashedTaskId(): void
     {
-        yield 'form body' => [
-            ['body' => ['form' => ['foo' => 'bar', 'child' => ['any' => 'thing']]]],
-            ['Content-Type' => 'application/x-www-form-urlencoded'],
-            'foo=bar&child%5Bany%5D=thing',
-        ];
-
-        yield 'json body' => [
-            ['body' => ['json' => ['foo' => 'bar', 'child' => ['any' => 'thing']]]],
-            ['Content-Type' => 'application/json'],
-            '{"foo":"bar","child":{"any":"thing"}}',
-        ];
-
-        yield 'form body with custom header' => [
-            [
-                'body' => ['form' => ['foo' => 'bar']],
-                'headers' => ['X-foo' => 'bar'],
-            ],
-            ['X-foo' => 'bar', 'Content-Type' => 'application/x-www-form-urlencoded'],
-            'foo=bar',
-        ];
-
-        yield 'form body with custom content type' => [
-            [
-                'body' => ['form' => ['foo' => 'bar']],
-                'headers' => ['Content-Type' => 'text/plain'],
-            ],
-            ['Content-Type' => 'text/plain'],
-            'foo=bar',
-        ];
-
-        yield 'string body' => [
-            ['body' => 'My custom payload'],
-            [],
-            'My custom payload',
-        ];
-
-        yield 'empty body' => [
-            [],
-            [],
-            '',
-        ];
-    }
-
-    /**
-     * @param TPartialCreateTaskOptions $opts
-     * @param array<string, string> $expect_headers
-     */
-    #[DataProvider('provider_body_encoding')]
-    public function testItEncodesBodyAndSetsDefaultContentTypeHeaderOnTheTask(
-        array $opts,
-        array $expect_headers,
-        string $expect_body,
-    ): void {
         $task = $this->newSubject()
-            ->createTask($this->taskTypeConfig(), new CreateTaskOptions(...$opts));
+            ->createTask(
+                $this->taskTypeConfig(queue: self::QUEUE_DEV_EUROPE_MY_QUEUE),
+                new CreateTaskOptions(
+                    body: ['json' => ['foo' => 'bar']],
+                    task_id_from: 'app-task-id',
+                    task_id_hash_options: true,
+                ),
+            );
 
         $request = $task->getHttpRequest();
         $this->assertInstanceOf(HttpRequest::class, $request);
 
-        ksort($expect_headers);
         $actual_headers = iterator_to_array($request->getHeaders());
-        ksort($actual_headers);
 
         $this->assertSame(
-            ['headers' => $expect_headers, 'body' => $expect_body],
-            ['headers' => $actual_headers, 'body' => $request->getBody()],
+            [
+                'headers' => ['Content-Type' => 'application/json'],
+                'body' => '{"foo":"bar"}',
+                'name' => 'projects/dev/locations/europe/queues/my-queue/tasks/28da961e183e80fbb3b94656486986ca06ce68a9b8d9e5d8ad9d3246295a88ea',
+            ],
+            [
+                'headers' => $actual_headers,
+                'body' => $request->getBody(),
+                'name' => $task->getName(),
+            ],
         );
     }
 

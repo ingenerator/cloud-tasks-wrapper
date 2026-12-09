@@ -4,9 +4,13 @@ namespace Ingenerator\CloudTasksWrapper\Client;
 
 use DateInterval;
 use DateTimeImmutable;
+use Ingenerator\PHPUtils\StringEncoding\JSON;
 use InvalidArgumentException;
 
+use function array_key_exists;
 use function array_keys;
+use function http_build_query;
+use function implode;
 use function str_contains;
 
 /**
@@ -129,6 +133,36 @@ final readonly class CreateTaskOptions
     public function hasQuery(): bool
     {
         return $this->query !== [];
+    }
+
+    public function withBodyEncoded(): CreateTaskOptions
+    {
+        if (!is_array($this->body)) {
+            return $this;
+        }
+
+        $has_single_type = count($this->body) === 1;
+
+        $encoded = match (true) {
+            $has_single_type && array_key_exists('json', $this->body) => [
+                'body' => JSON::encode($this->body['json'], false),
+                'Content-Type' => 'application/json',
+            ],
+            $has_single_type && array_key_exists('form', $this->body) => [
+                'body' => http_build_query($this->body['form']),
+                'Content-Type' => 'application/x-www-form-urlencoded',
+            ],
+            default => throw new InvalidArgumentException('Invalid body type: '.implode(',', array_keys($this->body))),
+        };
+
+        return $this->withOptions([
+            'headers' => [
+                // Not using `->withHeaders` because we only want to set the header if not already present
+                'Content-Type' => $encoded['Content-Type'],
+                ...$this->headers,
+            ],
+            'body' => $encoded['body'],
+        ]);
     }
 
     /**

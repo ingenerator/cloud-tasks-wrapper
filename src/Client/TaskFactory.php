@@ -15,9 +15,7 @@ use Ingenerator\CloudTasksWrapper\TaskTypeConfig;
 use Ingenerator\PHPUtils\DateTime\Clock\RealtimeClock;
 use Ingenerator\PHPUtils\DateTime\DateTimeImmutableFactory;
 use Ingenerator\PHPUtils\StringEncoding\JSON;
-use InvalidArgumentException;
 
-use function array_keys;
 use function ceil;
 use function hash;
 use function http_build_query;
@@ -35,7 +33,9 @@ final class TaskFactory
 
     public function createTask(TaskTypeConfig $task_type, CreateTaskOptions $options): Task
     {
-        $options = $this->encodeBody($options);
+        if (is_array($options->body)) {
+            $options = $options->withBodyEncoded();
+        }
         $options = $this->scheduleThrottledExecution($options);
 
         if ($options->task_id_hash_options) {
@@ -63,36 +63,6 @@ final class TaskFactory
                 'schedule_time' => $this->toTimestampOrNull($options->schedule_send_after),
             ]
         ));
-    }
-
-    private function encodeBody(CreateTaskOptions $options): CreateTaskOptions
-    {
-        if (!is_array($options->body)) {
-            return $options;
-        }
-
-        $has_single_type = count($options->body) === 1;
-
-        $encoded = match (true) {
-            $has_single_type && array_key_exists('json', $options->body) => [
-                'body' => JSON::encode($options->body['json'], false),
-                'Content-Type' => 'application/json',
-            ],
-            $has_single_type && array_key_exists('form', $options->body) => [
-                'body' => http_build_query($options->body['form']),
-                'Content-Type' => 'application/x-www-form-urlencoded',
-            ],
-            default => throw new InvalidArgumentException('Invalid body type: '.implode(',', array_keys($options->body))),
-        };
-
-        return $options->withOptions([
-            'headers' => [
-                // Not using `->withHeaders` because we only want to set the header if not already present
-                'Content-Type' => $encoded['Content-Type'],
-                ...$options->headers,
-            ],
-            'body' => $encoded['body'],
-        ]);
     }
 
     private function scheduleThrottledExecution(CreateTaskOptions $options): CreateTaskOptions

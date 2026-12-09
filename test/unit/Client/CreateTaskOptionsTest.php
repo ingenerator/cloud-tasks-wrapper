@@ -113,6 +113,95 @@ final class CreateTaskOptionsTest extends TestCase
     }
 
     /**
+     * @return Iterator<string, array{TPartialCreateTaskOptions, array<string, string>, string|null, bool}>
+     */
+    public static function provider_body_encoding(): Iterator
+    {
+        yield 'form body' => [
+            ['body' => ['form' => ['foo' => 'bar', 'child' => ['any' => 'thing']]]],
+            ['Content-Type' => 'application/x-www-form-urlencoded'],
+            'foo=bar&child%5Bany%5D=thing',
+            true,
+        ];
+
+        yield 'json body' => [
+            ['body' => ['json' => ['foo' => 'bar', 'child' => ['any' => 'thing']]]],
+            ['Content-Type' => 'application/json'],
+            '{"foo":"bar","child":{"any":"thing"}}',
+            true,
+        ];
+
+        yield 'form body with custom header' => [
+            [
+                'body' => ['form' => ['foo' => 'bar']],
+                'headers' => ['X-foo' => 'bar'],
+            ],
+            ['Content-Type' => 'application/x-www-form-urlencoded', 'X-foo' => 'bar'],
+            'foo=bar',
+            true,
+        ];
+
+        yield 'form body with custom content type' => [
+            [
+                'body' => ['form' => ['foo' => 'bar']],
+                'headers' => ['Content-Type' => 'text/plain'],
+            ],
+            ['Content-Type' => 'text/plain'],
+            'foo=bar',
+            true,
+        ];
+
+        yield 'string body' => [
+            ['body' => 'My custom payload'],
+            [],
+            'My custom payload',
+            false,
+        ];
+
+        yield 'null body' => [
+            ['body' => null],
+            [],
+            null,
+            false,
+        ];
+    }
+
+    /**
+     * @param TPartialCreateTaskOptions $options
+     * @param array<string, string> $expected_headers
+     */
+    #[DataProvider('provider_body_encoding')]
+    public function testWithBodyEncodedEncodesStructuredBodiesWithoutMutatingOriginal(
+        array $options,
+        array $expected_headers,
+        ?string $expected_body,
+        bool $expect_new_instance,
+    ): void {
+        $options['query'] = ['preserved' => 'value'];
+        $subject = new CreateTaskOptions(...$options);
+
+        $encoded = $subject->withBodyEncoded();
+
+        $this->assertSame(
+            $expect_new_instance,
+            $subject !== $encoded,
+            'Expect new instance (or not)',
+        );
+        $this->assertSame(
+            [
+                'query' => ['preserved' => 'value'],
+                'headers' => $expected_headers,
+                'body' => $expected_body,
+            ],
+            [
+                'query' => $encoded->query,
+                'headers' => $encoded->headers,
+                'body' => $encoded->body,
+            ],
+        );
+    }
+
+    /**
      * @param TPartialCreateTaskOptions $options
      */
     #[DataProvider('provider_throttle_delay')]
