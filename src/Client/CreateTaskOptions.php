@@ -8,6 +8,7 @@ use Ingenerator\PHPUtils\DateTime\DateIntervalUtils;
 use Ingenerator\PHPUtils\DateTime\DateTimeImmutableFactory;
 use Ingenerator\PHPUtils\StringEncoding\JSON;
 use InvalidArgumentException;
+use LogicException;
 
 use function array_key_exists;
 use function array_keys;
@@ -146,6 +147,14 @@ final readonly class CreateTaskOptions
 
     public function withTaskIdCalculated(): CreateTaskOptions
     {
+        if (is_array($this->body)) {
+            throw new LogicException('Cannot calculate task ID with an array body; call withBodyEncoded() first');
+        }
+
+        if ($this->throttle_interval instanceof DateInterval) {
+            throw new LogicException('Cannot calculate task ID with throttle_interval; call withThrottlingScheduled() first');
+        }
+
         if (!$this->shouldCalculateTaskId()) {
             return $this;
         }

@@ -9,6 +9,7 @@ use DateTimeImmutable;
 use Ingenerator\CloudTasksWrapper\Client\CreateTaskOptions;
 use InvalidArgumentException;
 use Iterator;
+use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
@@ -263,6 +264,56 @@ final class CreateTaskOptionsTest extends TestCase
             '5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9',
             true,
         ];
+    }
+
+    /**
+     * @return iterable<string, array{TPartialCreateTaskOptions, string}>
+     */
+    public static function providerInvalidStateForCalculateId(): iterable
+    {
+        yield 'body has not been encoded' => [
+            ['body' => ['json' => ['foo' => 'bar']]],
+            'call withBodyEncoded() first',
+        ];
+
+        yield 'throttling not scheduled' => [
+            [
+                'throttle_interval' => new DateInterval('PT5M'),
+                'task_id_from' => 'foo',
+            ],
+            'call withThrottlingScheduled() first',
+        ];
+    }
+
+    /**
+     * @param TPartialCreateTaskOptions $options
+     */
+    #[DataProvider('providerInvalidStateForCalculateId')]
+    public function testWithTaskIdCalculatedIfOptionsNotPrepared(array $options, string $expectMsg): void
+    {
+        $subject = new CreateTaskOptions(...$options);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessageIsOrContains($expectMsg);
+
+        $subject->withTaskIdCalculated();
+    }
+
+    public function testWithTaskIdWorksAfterAllOptionsPrepared(): void
+    {
+        $subject = new CreateTaskOptions(
+            throttle_interval: new DateInterval('PT5M'),
+            body: ['json' => ['foo' => 'bar']],
+            task_id_from: 'app-task-id',
+            task_id_hash_options: true,
+        );
+
+        $calculated = $subject
+            ->withBodyEncoded()
+            ->withThrottlingScheduled(new DateTimeImmutable('2020-12-07 11:03:02'))
+            ->withTaskIdCalculated();
+
+        $this->assertNotNull($calculated->task_id);
     }
 
     /**
