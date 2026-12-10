@@ -39,6 +39,16 @@ final class CreateTaskOptionsTest extends TestCase
             'body',
         ];
         yield [
+            // Can't specify a json body that is not an array
+            ['body' => ['json' => 'not-an-array']],
+            'json body must be an array',
+        ];
+        yield [
+            // Can't specify a form body that is not an array
+            ['body' => ['form' => 'not-an-array']],
+            'form body must be an array',
+        ];
+        yield [
             // Can't specify `task_id` and `task_id_from`
             ['task_id' => 'something', 'task_id_from' => 'something-else'],
             'task_id',

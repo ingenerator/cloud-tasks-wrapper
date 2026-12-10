@@ -10,7 +10,6 @@ use Ingenerator\PHPUtils\StringEncoding\JSON;
 use InvalidArgumentException;
 use LogicException;
 
-use function array_key_exists;
 use function array_keys;
 use function ceil;
 use function hash;
@@ -19,7 +18,7 @@ use function implode;
 use function str_contains;
 
 /**
- * @phpstan-type TBodyArray array{json: mixed}|array{form: array<string, mixed>}
+ * @phpstan-type TBodyArray array{json: array<mixed>}|array{form: array<string, mixed>}
  * @phpstan-type TPartialCreateTaskOptions array{
  *   custom_handler_url?: string|null,
  *   throw_on_duplicate?: bool,
@@ -130,10 +129,18 @@ final readonly class CreateTaskOptions
      */
     private function validateBodyOption(array $body): void
     {
-        $keys = array_keys($body);
-        if ($keys !== ['form'] && $keys !== ['json']) {
-            throw new InvalidArgumentException('Invalid body type: '.implode(',', $keys));
+        if (count($body) !== 1) {
+            throw new InvalidArgumentException('Invalid body type: '.implode(',', array_keys($body)));
         }
+
+        $type = array_keys($body)[0];
+        $value = array_shift($body);
+
+        match ($type) {
+            'form',
+            'json' => is_array($value) || throw new InvalidArgumentException($type.' body must be an array'),
+            default => throw new InvalidArgumentException('Invalid body type: '.$type),
+        };
     }
 
     /**
@@ -224,18 +231,15 @@ final readonly class CreateTaskOptions
             return $this;
         }
 
-        $has_single_type = count($this->body) === 1;
-
         $encoded = match (true) {
-            $has_single_type && array_key_exists('json', $this->body) => [
+            isset($this->body['json']) => [
                 'body' => JSON::encode($this->body['json'], false),
                 'Content-Type' => 'application/json',
             ],
-            $has_single_type && array_key_exists('form', $this->body) => [
+            isset($this->body['form']) => [
                 'body' => http_build_query($this->body['form']),
                 'Content-Type' => 'application/x-www-form-urlencoded',
             ],
-            default => throw new InvalidArgumentException('Invalid body type: '.implode(',', array_keys($this->body))),
         };
 
         return $this->withOptions([

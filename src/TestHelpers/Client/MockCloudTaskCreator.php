@@ -42,11 +42,11 @@ final class MockCloudTaskCreator implements TaskCreator
         return $i;
     }
 
-    public function create(string $task_type, ?CreateTaskOptions $options = null): string
+    public function create(string $taskType, ?CreateTaskOptions $options = null): string
     {
         $options ??= new CreateTaskOptions();
         $this->calls[] = [
-            'task_type' => $task_type,
+            'task_type' => $taskType,
             'options' => $options,
         ];
 
