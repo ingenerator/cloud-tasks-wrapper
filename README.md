@@ -96,6 +96,14 @@ function test_something_queues_task() {
 This becomes more powerful when combined with the `CreateTaskOptions` object, which supports a variety of common
 usecases.
 
+> [!WARNING]
+> By default, we will retry creating the task on any failure. If you do not set a task_id (see below), this can result
+> in duplicate tasks being created with **different task names**. We consider this safe, because task handlers should 
+> already be written to be idempotent (since they are expected to support at-least-once delivery). If you do not specify
+> task ids, ensure your idempotency is based on query / payload values you supply rather than the Cloud task name.
+> To change this behaviour, configure `create_retry_settings` in your task-type configuration, either for `_default` or
+> for a specific task type. See TaskTypeConfigProvider::$defaultCreateRetry.
+
 #### Setting a task_id
 
 Cloud Tasks supports server-side deduplication of tasks when you provide your own task ID (note that this increases
