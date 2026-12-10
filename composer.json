@@ -17,7 +17,7 @@
         "google/gax": "^1.29.1",
         "google/protobuf": "^v5.34",
         "ingenerator/oidc-token-verifier": "^2.0",
-        "ingenerator/php-utils": "dev-3.x-feat-interval-to-seconds@dev",
+        "ingenerator/php-utils": "^3.2",
         "psr/http-message": "^2.0"
     },
     "require-dev": {
