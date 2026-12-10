@@ -6,5 +6,5 @@ namespace Ingenerator\CloudTasksWrapper\Client;
 
 interface TaskCreator
 {
-    public function create(string $task_type, ?CreateTaskOptions $options = null): string;
+    public function create(string $taskType, ?CreateTaskOptions $options = null): string;
 }

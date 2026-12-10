@@ -24,16 +24,16 @@ final class CloudTaskCreator implements TaskCreator
             : new CloudTasksClientAdapter($client);
     }
 
-    public function create(string $task_type_name, ?CreateTaskOptions $options = null): string
+    public function create(string $taskType, ?CreateTaskOptions $options = null): string
     {
-        $task_type = $this->task_config->getConfig($task_type_name);
+        $typeConfig = $this->task_config->getConfig($taskType);
         $options ??= new CreateTaskOptions();
 
-        $task = $this->task_factory->createTask($task_type, $options);
+        $task = $this->task_factory->createTask($typeConfig, $options);
 
         try {
             $result = $this->client->createTask(
-                $task_type->getQueuePath(),
+                $typeConfig->getQueuePath(),
                 $task,
                 [
                     // Note that we set retrySettings based on the task type config (falling back to our custom global
@@ -41,7 +41,7 @@ final class CloudTaskCreator implements TaskCreator
                     // CreateTask calls as they are not guaranteed idempotent without a client-side name attribute.
                     // In our case they are because task handlers should already be written to be idempotent to cope
                     // with at-least-once delivery, so we can safely retry creating the task.
-                    'retrySettings' => $task_type->getCreateRetrySettings(),
+                    'retrySettings' => $typeConfig->getCreateRetrySettings(),
                 ]
             );
 
@@ -60,7 +60,7 @@ final class CloudTaskCreator implements TaskCreator
                     'exception_metadata' => $e->getMetadata(),
                     'task_info' => [
                         'post_url' => $task->getHttpRequest()?->getUrl(),
-                        'task_type' => $task_type,
+                        'task_type' => $taskType,
                     ],
                 ]
             );
