@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace test\unit\Ingenerator\CloudTasksWrapper\Client;
 
-use DateTimeImmutable;
 use Exception;
 use Google\ApiCore\ApiException;
 use Google\ApiCore\ApiStatus;
@@ -19,6 +18,7 @@ use Ingenerator\CloudTasksWrapper\Client\CloudTasksClientInterface;
 use Ingenerator\CloudTasksWrapper\Client\CreateTaskOptions;
 use Ingenerator\CloudTasksWrapper\Client\TaskCreationFailedException;
 use Ingenerator\CloudTasksWrapper\TestHelpers\TaskTypeConfigStub;
+use Ingenerator\PHPUtils\DateTime\DateTimeImmutableFactory;
 use Iterator;
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -29,6 +29,9 @@ use Psr\Log\Test\TestLogger;
 
 use function iterator_to_array;
 
+/**
+ * @phpstan-import-type TPartialCreateTaskOptions from CreateTaskOptions
+ */
 final class CloudTaskCreatorTest extends TestCase
 {
     protected TasksClientSpy $tasks_client;
@@ -48,7 +51,7 @@ final class CloudTaskCreatorTest extends TestCase
     #[TestWith([['body' => 'any body'], 'any body'])]
     public function testItAddsBodyAndHeadersIfProvided(array $opts, string $expect_body): void
     {
-        $this->newSubject()->create('some-task', new CreateTaskOptions($opts));
+        $this->newSubject()->create('some-task', new CreateTaskOptions(...$opts));
         $task = $this->tasks_client->assertCreatedOneTask();
         $this->assertSame($expect_body, $task->getHttpRequest()?->getBody(), 'Sets body');
     }
@@ -98,7 +101,7 @@ final class CloudTaskCreatorTest extends TestCase
     }
 
     /**
-     * @return Iterator<string, mixed[]>
+     * @return Iterator<string, array{TPartialCreateTaskOptions, string}>
      */
     public static function provider_task_url(): Iterator
     {
@@ -128,7 +131,7 @@ final class CloudTaskCreatorTest extends TestCase
     }
 
     /**
-     * @param array<string, mixed> $opts
+     * @param TPartialCreateTaskOptions $opts
      */
     #[DataProvider('provider_task_url')]
     public function testItSetsTaskToPostToCustomOrConfigUrlOptionallyAddingQueryParams(array $opts, string $expect): void
@@ -137,7 +140,7 @@ final class CloudTaskCreatorTest extends TestCase
             'do-something',
             ['handler_url' => 'https://my.handler.foo/something']
         );
-        $this->newSubject()->create('do-something', new CreateTaskOptions($opts));
+        $this->newSubject()->create('do-something', new CreateTaskOptions(...$opts));
         $task = $this->tasks_client->assertCreatedOneTask();
         $this->assertSame($expect, $task->getHttpRequest()?->getUrl());
         $this->assertSame(HttpMethod::POST, $task->getHttpRequest()->getHttpMethod());
@@ -156,7 +159,7 @@ final class CloudTaskCreatorTest extends TestCase
                 'queue' => ['project' => 'mine', 'location' => 'mars', 'name' => 'archival'],
             ]
         );
-        $this->newSubject()->create('some-task', new CreateTaskOptions($opts));
+        $this->newSubject()->create('some-task', new CreateTaskOptions(...$opts));
         $task = $this->tasks_client->assertCreatedOneTask();
         if ($expect_id) {
             $expect_name = CloudTasksClient::taskName('mine', 'mars', 'archival', $expect_id);
@@ -174,14 +177,14 @@ final class CloudTaskCreatorTest extends TestCase
     #[TestWith([['headers' => ['X-SomeThing' => 'This']], ['X-SomeThing' => 'This']])]
     public function testItAddsHttpHeadersIfProvided(array $opts, array $expect): void
     {
-        $this->newSubject()->create('some-task', new CreateTaskOptions($opts));
+        $this->newSubject()->create('some-task', new CreateTaskOptions(...$opts));
         $task = $this->tasks_client->assertCreatedOneTask();
         $this->assertInstanceOf(HttpRequest::class, $task->getHttpRequest());
         $this->assertSame($expect, iterator_to_array($task->getHttpRequest()->getHeaders()));
     }
 
     /**
-     * @return Iterator<int, array{array<string, mixed>, array{seconds: int, nanos: int}|null}>
+     * @return Iterator<int, array{TPartialCreateTaskOptions, array{seconds: int, nanos: int}|null}>
      */
     public static function provider_schedule_time(): Iterator
     {
@@ -189,23 +192,20 @@ final class CloudTaskCreatorTest extends TestCase
         yield [[], null];
         yield [
             [
-                'schedule_send_after' => DateTimeImmutable::createFromFormat(
-                    'U.u',
-                    "$ts.123456"
-                ),
+                'schedule_send_after' => DateTimeImmutableFactory::atMicrotime("$ts.123456"),
             ],
             ['seconds' => $ts, 'nanos' => 123456000],
         ];
     }
 
     /**
-     * @param array<string, mixed> $opts
+     * @param TPartialCreateTaskOptions $opts
      * @param array{seconds: int, nanos: int}|null $expect
      */
     #[DataProvider('provider_schedule_time')]
     public function testItAddsTimestampForScheduledTimeIfProvided(array $opts, ?array $expect): void
     {
-        $this->newSubject()->create('any-old-job', new CreateTaskOptions($opts));
+        $this->newSubject()->create('any-old-job', new CreateTaskOptions(...$opts));
         $task = $this->tasks_client->assertCreatedOneTask();
         if ($expect === null) {
             $this->assertSame($expect, $task->getScheduleTime());
@@ -284,7 +284,7 @@ final class CloudTaskCreatorTest extends TestCase
         try {
             $subject->create(
                 'anything',
-                new CreateTaskOptions(['task_id' => 'foobar', 'throw_on_duplicate' => true])
+                new CreateTaskOptions(task_id: 'foobar', throw_on_duplicate: true)
             );
             $this->fail('Expected exception, none got');
         } catch (TaskCreationFailedException $e) {
@@ -317,7 +317,7 @@ final class CloudTaskCreatorTest extends TestCase
         $subject = $this->newSubject();
         $result = $subject->create(
             'anything',
-            new CreateTaskOptions(['task_id' => 'foobar', 'throw_on_duplicate' => false])
+            new CreateTaskOptions(task_id: 'foobar', throw_on_duplicate: false)
         );
         $this->assertSame(
             CloudTasksClient::taskName('mine', 'mars', 'archival', 'foobar'),
